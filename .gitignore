@@ -6,3 +6,9 @@ dist/
 
 test-results/
 playwright-report/
+**/bin/
+**/obj/
+dist-live/
+*.db*
+*.key
+__pycache__/

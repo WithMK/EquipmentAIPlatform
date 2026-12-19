@@ -2,9 +2,22 @@
 
 설비 엔지니어가 사내 폐쇄망에서 기술 자료를 검색하고, 설비 로그를 분석하고, 결과의 근거를 확인하는 통합 플랫폼입니다.
 
-**Phase 1A의 읽기 전용 Mock 화면을 구현했습니다.** 실제 서비스 점검·인증·설비 연결은 아직 구현하지 않았습니다.
+**Phase 1A 실서비스 상태 조회**를 지원합니다. [백엔드 실행 안내](apps/backend/README.md)에 따라 EquipmentRAG와 Hermes Web의 상태를 로컬에서 확인합니다. Windows 통합 인증과 설비 연결은 아직 제공하지 않습니다.
 
-## 화면 실행
+## 실제 상태 연결
+
+.NET 10 SDK와 Node.js를 준비한 뒤 저장소 루트에서 실행합니다.
+
+```sh
+npm ci
+npm run build:live
+dotnet restore apps/backend --locked-mode
+dotnet run --project apps/backend --no-restore -c Release
+```
+
+같은 PC에서 http://127.0.0.1:8780/ai/ 를 열고 콘솔에 표시된 viewer.key 파일의 내용을 입력합니다. 실서비스 화면은 백엔드가 중단돼도 모의 데이터로 전환하지 않습니다.
+
+## 모의 화면 실행
 
 Node.js 22.13 이상(24 권장)을 준비하고 저장소 루트에서 실행합니다.
 

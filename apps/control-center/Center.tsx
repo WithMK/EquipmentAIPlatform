@@ -32,7 +32,6 @@ import {
   type Service,
   type Role,
 } from './model'
-import { historyFor, logsFor, info } from '../portal/src/mock'
 import { back, go, center, useRoute } from '../portal/src/navigation'
 
 const symbols: Record<string, typeof Server> = {
@@ -300,11 +299,27 @@ export function Center({ items }: { items: Service[] }) {
     </>
   )
 }
-export function Detail({ s, role }: { s: Service; role: Role }) {
+type RecordLine = { at: string; message: string; code: string }
+export function Detail({
+  s,
+  role,
+  description,
+  advice,
+  job,
+  history,
+  logEntries,
+}: {
+  s: Service
+  role: Role
+  description: string
+  advice: string
+  job: string
+  history: RecordLine[]
+  logEntries: RecordLine[] | null
+}) {
   const [logs, setLogs] = useState(false)
-  const { job, description, advice } = info[s.id]
   const canRead = permits(role, 'logs')
-  const events = logs && canRead ? logsFor(s, role) : historyFor(s, role)
+  const events = logs && canRead ? logEntries : history
   return (
     <>
       <button className="link back" onClick={back}>
@@ -353,11 +368,13 @@ export function Detail({ s, role }: { s: Service; role: Role }) {
         {!events ? (
           <div className="empty">운영 로그를 지원하지 않는 서비스입니다.</div>
         ) : !events.length ? (
-          <div className="empty">조회된 로그가 없습니다.</div>
+          <div className="empty">
+            {logs ? '조회된 로그가 없습니다.' : '아직 점검 이력이 없습니다.'}
+          </div>
         ) : (
           events.map((e) => (
-            <div className="event" key={e.at}>
-              <time>{time(e.at)}</time>
+            <div className="event" key={e.at + e.code}>
+              <time title={e.at}>{time(e.at)}</time>
               <code>{e.code}</code>
               <span>{e.message}</span>
             </div>

@@ -1,0 +1,89 @@
+.auth {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+.auth form {
+  width: min(100%, 425px);
+  padding: 32px;
+}
+.auth .brand {
+  padding: 0 0 28px;
+}
+.auth h1 {
+  font-size: 21px;
+}
+.auth p {
+  margin: 12px 0 22px;
+}
+.auth label {
+  font-weight: 600;
+}
+.auth input,
+.auth button {
+  display: block;
+  width: 100%;
+  padding: 12px;
+}
+.auth input {
+  margin: 8px 0 20px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+.auth button {
+  display: flex;
+}
+.auth [role='alert'] {
+  color: #b62830;
+}
+.live-label {
+  color: #057d63;
+  background: #e6faf3;
+  border-radius: 18px;
+  margin-left: auto;
+  font-weight: 600;
+  font-size: 12px;
+  padding: 6px 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.live-label i {
+  background: #08ae82;
+}
+.live-grid .jobs {
+  margin-bottom: 18px;
+}
+.live-grid .jobs > div {
+  justify-content: start;
+}
+.live-grid .jobs button {
+  margin: 0;
+  min-width: 128px;
+  justify-content: start;
+}
+.live-grid .summary {
+  align-self: start;
+}
+.live-grid .ring {
+  margin: 22px auto;
+}
+.live-grid .jobs p {
+  word-break: keep-all;
+}
+@media (max-width: 750px) {
+  .live-grid .ring {
+    margin: auto;
+  }
+  .live-grid .jobs > div {
+    gap: 8px;
+  }
+}
+.live-grid .jobs button:hover {
+  text-decoration: underline;
+}
+.live-grid .jobs > div section {
+  flex: 1;
+  min-width: 180px;
+}
