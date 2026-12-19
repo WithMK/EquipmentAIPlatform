@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   Activity,
+  ClipboardCheck,
+  History,
   Box,
   ChevronRight,
   Clock3,
@@ -25,6 +27,12 @@ import { time, statusText, type Service } from '../../control-center/model'
 import { center, go, useRoute } from './navigation'
 import './style.css'
 import './live.css'
+import {
+  Recovery,
+  type Session,
+  manage,
+  audit,
+} from '../../control-center/Recovery'
 
 type DetailResult = {
   service: Service
@@ -68,11 +76,11 @@ function SignIn({
   login,
   expired,
 }: {
-  login: (key: string) => void
+  login: (key: string, session: Session) => void
   expired: boolean
 }) {
   const [message, setMessage] = useState(
-    expired ? '조회 키가 변경됐거나 접근이 만료되었습니다.' : '',
+    expired ? '접근 키가 변경됐거나 접근이 만료되었습니다.' : '',
   )
   const [busy, setBusy] = useState(false)
   return (
@@ -84,17 +92,17 @@ function SignIn({
           const key = String(new FormData(e.currentTarget).get('key')).trim()
           setBusy(true)
           try {
-            const result = await get<{ mode: string }>(
+            const result = await get<Session>(
               'session',
               key,
               new AbortController().signal,
             )
             if (result.mode !== 'live') throw new Error('mode')
-            login(key)
+            login(key, result)
           } catch (err) {
             setMessage(
               err instanceof Error && err.message === '401'
-                ? '조회 키를 다시 확인하세요.'
+                ? '접근 키를 다시 확인하세요.'
                 : '플랫폼 API에 연결할 수 없습니다.',
             )
           } finally {
@@ -112,11 +120,11 @@ function SignIn({
         </div>
         <h1>로컬 서비스 상태 조회</h1>
         <p>
-          플랫폼 실행 시 생성된 <code>viewer.key</code>의 내용을 입력하세요.
+          조회용 <code>viewer.key</code> 또는 발급받은 역할별 키를 입력하세요.
           키는 현재 화면에서만 사용합니다.
         </p>
         <label>
-          조회 키
+          접근 키
           <input
             name="key"
             type="password"
@@ -137,6 +145,13 @@ function SignIn({
 function Live() {
   const { path } = useRoute()
   const [key, setKey] = useState('')
+  const [session, setSession] = useState<Session>()
+  const operator = session?.user_id === 'operator'
+  const approver = session?.user_id === 'approver'
+  const management =
+    ((operator || approver) &&
+      (path === manage || path.startsWith(manage + '/'))) ||
+    (approver && path === audit)
   const [expired, setExpired] = useState(false)
   const [list, setList] = useState<LiveSnapshot>()
   const [detail, setDetail] = useState<DetailResult>()
@@ -147,15 +162,22 @@ function Live() {
   const id = path.startsWith(center + '/') ? path.slice(center.length + 1) : ''
   const home = path === '/',
     assistant = path === '/assistant'
-  const title = home
-    ? '통합 포털'
-    : assistant
-      ? 'AI Assistant'
-      : id
-        ? '서비스 상세'
-        : '서비스 현황'
+  const title = management
+    ? path === audit
+      ? '감사 이력'
+      : path === manage
+        ? '서비스 실행 관리'
+        : '요청 상세'
+    : home
+      ? '통합 포털'
+      : assistant
+        ? 'AI Assistant'
+        : id
+          ? '서비스 상세'
+          : '서비스 현황'
   function logout(expired = false) {
     setKey('')
+    setSession(undefined)
     setExpired(expired)
     setList(undefined)
     setDetail(undefined)
@@ -163,7 +185,7 @@ function Live() {
     setDrawer(false)
   }
   useEffect(() => {
-    if (!key) return
+    if (!key || management) return
     const ctrl = new AbortController()
     let pending = false
     async function refresh() {
@@ -230,7 +252,7 @@ function Live() {
       clearInterval(timer)
       document.removeEventListener('visibilitychange', refresh)
     }
-  }, [key, id, cycle])
+  }, [key, id, cycle, management])
   const current = detail?.service.id === id ? detail : undefined
   const observed = id ? current?.observed_at : list?.observed_at
   useEffect(() => {
@@ -249,10 +271,25 @@ function Live() {
     window.addEventListener('keydown', escape)
     return () => window.removeEventListener('keydown', escape)
   }, [])
-  if (!key) return <SignIn expired={expired} login={setKey} />
+  if (!key || !session)
+    return (
+      <SignIn
+        expired={expired}
+        login={(k, s) => {
+          setSession(s)
+          setKey(k)
+        }}
+      />
+    )
   const nav = (to: string, label: string, Icon: typeof Server) => (
     <button
-      aria-current={to === path || (to === center && id) ? 'page' : undefined}
+      aria-current={
+        to === path ||
+        (to === center && id) ||
+        (to === manage && path.startsWith(manage + '/'))
+          ? 'page'
+          : undefined
+      }
       onClick={() => {
         setDrawer(false)
         go(to)
@@ -280,7 +317,7 @@ function Live() {
         </div>
         <span className="live-label">
           <i />
-          실서비스 조회
+          {management ? '시험 서비스 전용' : '실서비스 조회'}
         </span>
         <button className="user" onClick={() => logout()}>
           <LogOut size={16} />
@@ -320,105 +357,123 @@ function Live() {
           {nav('/assistant', 'AI Assistant', Sparkles)}
           <h4>Control Center</h4>
           {nav(center, '서비스 현황', Server)}
+          {(operator || approver) &&
+            nav(manage, '서비스 실행 관리', ClipboardCheck)}
+          {approver && nav(audit, '감사 이력', History)}
         </nav>
         <div className="bottom">
           <div>
             <ShieldCheck size={16} />
-            읽기 전용 <span>Phase 1A</span>
+            {operator ? '운영자' : approver ? '승인자' : '읽기 전용'}{' '}
+            <span>{operator || approver ? 'Phase 1B' : 'Phase 1A'}</span>
           </div>
         </div>
       </aside>
       <main>
         <div className="inner">
-          <div className="page-heading">
-            <h1>{title}</h1>
-            <div className="stamp">
-              <Clock3 size={15} />
-              조회{' '}
-              {observed
-                ? observed.slice(0, 10) + ' ' + time(observed) + ' UTC'
-                : '—'}
-              <button
-                disabled={busy}
-                aria-label="다시 읽기"
-                className="refresh"
-                onClick={() => setCycle((c) => c + 1)}
-              >
-                <RefreshCw size={16} className={busy ? 'spin' : ''} />
-              </button>
-            </div>
-          </div>
-          {failure && (
-            <div className="warning" role="alert">
-              {failure}
-            </div>
-          )}
-          {!observed ? (
-            !failure && <div className="panel empty">불러오는 중입니다.</div>
-          ) : current ? (
-            <Detail
-              key={id}
-              role="viewer"
-              s={current.service}
-              description={describe(current.service)}
-              history={current.events}
-              logEntries={null}
-              job={current.affected_work.join(', ')}
-              advice={
-                '점검 주기 ' +
-                current.service.interval_seconds +
-                '초 · ' +
-                current.service.reason
-              }
+          {management ? (
+            <Recovery
+              key={path + location.search}
+              token={key}
+              session={session}
+              title={title}
+              expire={() => logout(true)}
             />
-          ) : path === center ? (
-            <Center items={services} />
-          ) : home || assistant ? (
-            <div className="overview live-grid">
-              <div>
-                <article className="panel jobs">
-                  <h2>{home ? '업무별 연결 상태' : 'Hermes 이용 조건'}</h2>
-                  {services.map((s) => (
-                    <div key={s.id}>
-                      <button
-                        className="link"
-                        onClick={() => go(center + '/' + s.id)}
-                      >
-                        {s.id === 'rag' ? '지식 검색' : 'AI Assistant'}
-                        <ChevronRight size={16} />
-                      </button>
-                      <section>
-                        <b>
-                          {s.name} · {statusText[s.status]}
-                        </b>
-                        <p>{describe(s)}</p>
-                      </section>
-                    </div>
-                  ))}
-                  {assistant && (
-                    <p className="footnote">
-                      Hermes는 같은 PC에서 승인된 주소로 직접 이용하세요. 모델
-                      추론·실제 검색은 이 화면에서 시험하지 않습니다.
-                    </p>
-                  )}
-                </article>
-                {home && (
-                  <article className="panel">
-                    <div className="panel-head">
-                      <h2>서비스 현황</h2>
-                      <button className="link" onClick={() => go(center)}>
-                        전체 보기 <ChevronRight size={16} />
-                      </button>
-                    </div>
-                    <ServiceTable items={services} compact />
-                  </article>
-                )}
-              </div>
-              {services.length > 0 && <Summary items={services} />}
-            </div>
           ) : (
-            <div className="panel empty">페이지를 찾을 수 없습니다.</div>
-          )}
+            <>
+              <div className="page-heading">
+                <h1>{title}</h1>
+                <div className="stamp">
+                  <Clock3 size={15} />
+                  조회{' '}
+                  {observed
+                    ? observed.slice(0, 10) + ' ' + time(observed) + ' UTC'
+                    : '—'}
+                  <button
+                    disabled={busy}
+                    aria-label="다시 읽기"
+                    className="refresh"
+                    onClick={() => setCycle((c) => c + 1)}
+                  >
+                    <RefreshCw size={16} className={busy ? 'spin' : ''} />
+                  </button>
+                </div>
+              </div>
+              {failure && (
+                <div className="warning" role="alert">
+                  {failure}
+                </div>
+              )}
+              {!observed ? (
+                !failure && (
+                  <div className="panel empty">불러오는 중입니다.</div>
+                )
+              ) : current ? (
+                <Detail
+                  key={id}
+                  role="viewer"
+                  s={current.service}
+                  description={describe(current.service)}
+                  history={current.events}
+                  logEntries={null}
+                  job={current.affected_work.join(', ')}
+                  advice={
+                    '점검 주기 ' +
+                    current.service.interval_seconds +
+                    '초 · ' +
+                    current.service.reason
+                  }
+                />
+              ) : path === center ? (
+                <Center items={services} />
+              ) : home || assistant ? (
+                <div className="overview live-grid">
+                  <div>
+                    <article className="panel jobs">
+                      <h2>{home ? '업무별 연결 상태' : 'Hermes 이용 조건'}</h2>
+                      {services.map((s) => (
+                        <div key={s.id}>
+                          <button
+                            className="link"
+                            onClick={() => go(center + '/' + s.id)}
+                          >
+                            {s.id === 'rag' ? '지식 검색' : 'AI Assistant'}
+                            <ChevronRight size={16} />
+                          </button>
+                          <section>
+                            <b>
+                              {s.name} · {statusText[s.status]}
+                            </b>
+                            <p>{describe(s)}</p>
+                          </section>
+                        </div>
+                      ))}
+                      {assistant && (
+                        <p className="footnote">
+                          Hermes는 같은 PC에서 승인된 주소로 직접 이용하세요.
+                          모델 추론·실제 검색은 이 화면에서 시험하지 않습니다.
+                        </p>
+                      )}
+                    </article>
+                    {home && (
+                      <article className="panel">
+                        <div className="panel-head">
+                          <h2>서비스 현황</h2>
+                          <button className="link" onClick={() => go(center)}>
+                            전체 보기 <ChevronRight size={16} />
+                          </button>
+                        </div>
+                        <ServiceTable items={services} compact />
+                      </article>
+                    )}
+                  </div>
+                  {services.length > 0 && <Summary items={services} />}
+                </div>
+              ) : (
+                <div className="panel empty">페이지를 찾을 수 없습니다.</div>
+              )}
+            </>
+          )}{' '}
         </div>
       </main>
     </>

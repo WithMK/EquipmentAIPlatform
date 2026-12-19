@@ -6,7 +6,7 @@ using Microsoft.Extensions.FileProviders;
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 {
-    Args = args,
+    Args = args.FirstOrDefault() is "--issue" or "--reconcile" or "--executor" or "--test-worker" ? [] : args,
     ContentRootPath = AppContext.BaseDirectory
 });
 builder.Services.AddWindowsService(options => options.ServiceName = "EquipmentAIPlatform");
@@ -17,8 +17,41 @@ if (builder.Configuration.GetSection("Kestrel:Endpoints").GetChildren().Any())
 var root = Path.GetFullPath(section["DataDir"] ?? Path.Combine(
     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EquipmentAIPlatform"));
 Directory.CreateDirectory(root);
+var driver = section["RecoveryDriver"] ?? "off";
+if (driver is not ("off" or "windows" or "lab")) throw new InvalidOperationException("Unsupported recovery driver");
+var policy = new Policy(root, driver, section["RecoveryRevision"] ?? "1");
+if (args.FirstOrDefault() == "--issue")
+{
+    policy.Issue(args.Length == 2 ? args[1] : "");
+    return;
+}
+if (args.FirstOrDefault() is "--executor" or "--test-worker")
+{
+    await RecoveryHost.Run(args[0], policy);
+    return;
+}
+var journal = policy.Enabled ? new Journal(policy) : null;
 using var single = new FileStream(Path.Combine(root, "platform.lock"), FileMode.OpenOrCreate,
     FileAccess.ReadWrite, FileShare.None);
+if (args.FirstOrDefault() == "--reconcile")
+{
+    using var lease = new FileStream(Path.Combine(root, "executor.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+    if (args.Length != 2 || journal == null || Console.IsInputRedirected) throw new InvalidOperationException("Interactive --reconcile <id> required");
+    Console.WriteLine("Approver key (hidden), then press Enter:");
+    var secret = new StringBuilder();
+    while (true)
+    {
+        var c = Console.ReadKey(true);
+        if (c.Key == ConsoleKey.Enter) break;
+        if (c.Key == ConsoleKey.Backspace && secret.Length > 0) secret.Length--;
+        else if (!char.IsControl(c.KeyChar) && secret.Length < 128) secret.Append(c.KeyChar);
+    }
+    Console.WriteLine("Record the verified worker state and audit review (no secrets):");
+    if (!journal.Reconcile(args[1], "Bearer " + secret, Console.ReadLine()?.Trim() ?? ""))
+        throw new InvalidOperationException("Reconciliation denied.");
+    Console.WriteLine("Closed as failed. No command was sent.");
+    return;
+}
 var keyPath = Path.Combine(root, "viewer.key");
 if (!File.Exists(keyPath))
 {
@@ -63,17 +96,25 @@ app.Use(async (ctx, next) =>
         request.Headers["Sec-Fetch-Site"] == "cross-site" ||
         (request.Headers.TryGetValue("Origin", out var origin) && origin != "http://" + request.Host))
     {
+        if (HttpMethods.IsPost(request.Method) && journal != null)
+        {
+            try { journal.Denial("unknown", "LOCAL_ONLY"); }
+            catch (Microsoft.Data.Sqlite.SqliteException) { /* Always reject. */ }
+        }
         await Error(ctx, 403, "LOCAL_ONLY").ExecuteAsync(ctx);
         return;
     }
     if (request.Path.StartsWithSegments("/ai/api"))
     {
         var token = Encoding.UTF8.GetBytes(request.Headers.Authorization.ToString());
-        if (!CryptographicOperations.FixedTimeEquals(token, expected))
+        var role = CryptographicOperations.FixedTimeEquals(token, expected) ? Policy.Viewer :
+            policy.Identify(request.Headers.Authorization.ToString());
+        if (role == null)
         {
             await Error(ctx, 401, "LOGIN_REQUIRED").ExecuteAsync(ctx);
             return;
         }
+        ctx.Items["role"] = role;
         if (request.Path != "/ai/api/v1/session" && request.Query["project_id"] != "local")
         {
             await Error(ctx, 404, "NOT_FOUND").ExecuteAsync(ctx);
@@ -88,12 +129,19 @@ app.Use(async (ctx, next) =>
 });
 
 var api = app.MapGroup("/ai/api/v1");
-api.MapGet("/session", () => new
+api.MapGet("/session", (HttpContext ctx) =>
 {
-    mode = "live",
-    user_id = "local-viewer",
-    csrf_token = (string?)null,
-    projects = new[] { new { id = "local", name = "로컬 AI 서버", permissions = new[] { "portal.read", "services.read" } } }
+    var role = (string)ctx.Items["role"]!;
+    var permissions = new List<string> { "portal.read", "services.read" };
+    if (role == Policy.Operator) permissions.Add("restart.request");
+    if (role == Policy.Approver) permissions.AddRange(["restart.decide", "audit.read"]);
+    return new
+    {
+        mode = "live",
+        user_id = role,
+        csrf_token = policy.Csrf(role),
+        projects = new[] { new { id = "local", name = "로컬 AI 서버", permissions } }
+    };
 });
 api.MapGet("/services", (Store store) =>
 {
@@ -128,7 +176,8 @@ api.MapGet("/work", (Store store) => new
     })
 });
 api.MapGet("/services/{id}/logs", (HttpContext ctx) => Error(ctx, 403, "FORBIDDEN"));
-api.MapGet("/audit", (HttpContext ctx) => Error(ctx, 403, "FORBIDDEN"));
+if (journal != null) RecoveryApi.Map(api, policy, journal);
+else api.MapGet("/audit", (HttpContext ctx) => Error(ctx, 403, "FORBIDDEN"));
 app.MapFallback("/ai/api/{**rest}", (HttpContext ctx) => Error(ctx, 404, "NOT_FOUND"));
 
 var ui = Path.Combine(AppContext.BaseDirectory, "portal");
