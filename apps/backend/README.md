@@ -1,4 +1,6 @@
-# Phase 1A · 실제 서비스 상태 조회
+# Phase 1 · 로컬 서비스 상태 조회와 실행 관리
+
+기본 동작은 1A 조회 전용이다. [1B 시험 워커 시작·재시작과 승인 관리](RECOVERY.md)는 별도 설정과 실행기가 필요하다.
 
 Windows x64 로컬 단일 사용자 시험용이다. 이 프로그램은 두 서비스의 GET /health만 주기적으로 읽는다. 모델·인덱스·생산 로그를 읽거나, 서비스를 대신 시작·재시작하지 않는다.
 
@@ -33,7 +35,7 @@ Windows x64 로컬 단일 사용자 시험용이다. 이 프로그램은 두 서
 
 로컬 조회 키는 임의 생성한 256비트 값이다. 사용자는 `local` 프로젝트의 읽기 전용 권한만 갖는다. 브라우저는 메모리의 키를 Authorization Bearer 헤더로만 보내며 저장소·URL에는 넣지 않는다. 로그아웃은 화면의 키를 지운다. 키 교체는 서버 종료 후 기존 키 파일을 보호된 경로로 이동하고 다시 실행한다. Windows 서비스 계정으로 실행할 경우 해당 계정의 DataDir과 조회자의 키 읽기 권한을 별도로 관리한다.
 
-동일 출처 /ai/api/v1 하위에서 GET /session, /services, /services/{id}, /work를 지원한다. /session 외에는 project_id=local이 필요하다. ID는 rag, hermes다. 로그·감사 조회는 거부하며 재시작 API는 등록하지 않는다. 공용 PC·원격 사용자용 Windows 통합 인증, 사내 SSO, 원본 서비스 로그 접근은 이 빌드의 범위 밖이다. 로컬 HTTP 주소를 네트워크에 공개하지 않는다.
+동일 출처 /ai/api/v1 하위에서 GET /session, /services, /services/{id}, /work를 지원한다. /session 외에는 project_id=local이 필요하다. ID는 rag, hermes다. 기본 설정에서 로그·감사 조회는 거부하며 재시작 API는 등록하지 않는다. 공용 PC·원격 사용자용 Windows 통합 인증, 사내 SSO, 원본 서비스 로그 접근은 이 빌드의 범위 밖이다. 로컬 HTTP 주소를 네트워크에 공개하지 않는다.
 
 ## 소스에서 실행
 

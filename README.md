@@ -4,6 +4,8 @@
 
 **Phase 1A 실서비스 상태 조회**를 지원합니다. [백엔드 실행 안내](apps/backend/README.md)에 따라 EquipmentRAG와 Hermes Web의 상태를 로컬에서 확인합니다. Windows 통합 인증과 설비 연결은 아직 제공하지 않습니다.
 
+**Phase 1B 서비스 실행 관리**는 [시험 워커 실행 안내](apps/backend/RECOVERY.md)에 따라 별도로 활성화합니다. 운영자 요청, 승인자 승인·반려, 시작·재시작 결과와 감사 이력을 확인할 수 있습니다. 기본 설정은 조회 전용입니다.
+
 ## 실제 상태 연결
 
 .NET 10 SDK와 Node.js를 준비한 뒤 저장소 루트에서 실행합니다.

@@ -87,3 +87,172 @@
   flex: 1;
   min-width: 180px;
 }
+.recovery .panel {
+  padding: 24px;
+  margin-bottom: 18px;
+  overflow-wrap: anywhere;
+}
+.recovery .back {
+  margin-bottom: 18px;
+}
+.recovery .bar,
+.recovery h2,
+.recovery .actions,
+.recovery .actions label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.recovery .bar {
+  justify-content: space-between;
+  margin-bottom: 18px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.recovery h2,
+.recovery dd {
+  color: #172438;
+}
+.recovery h2 svg {
+  color: var(--blue);
+}
+.recovery .state {
+  font-size: 12px;
+  color: #435775;
+  background: #eef2f8;
+  padding: 5px 10px;
+  border-radius: 16px;
+  font-weight: 600;
+  justify-self: start;
+}
+.recovery :is(.not_ready, .pending, .indeterminate) {
+  background: #fff2d9;
+  color: #885000;
+}
+.recovery :is(.approved, .executing, .verifying) {
+  background: #e5f0ff;
+  color: #1e56c4;
+}
+.recovery :is(.succeeded, .ready) {
+  background: #e0f7ef;
+  color: #08765a;
+}
+.recovery :is(.failed, .denied, .rejected) {
+  background: #ffebef;
+  color: #ae3047;
+}
+.recovery .command,
+.recovery dl {
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+  margin-top: 18px;
+}
+.recovery dl {
+  display: grid;
+  grid-template-columns: 90px 1fr;
+  line-height: 1.6;
+  gap: 13px;
+  color: var(--muted);
+  margin-bottom: 20px;
+}
+.recovery .command > label {
+  font-weight: 600;
+}
+.recovery .command > label input {
+  display: block;
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid #cad4e4;
+  margin: 10px 0 16px;
+  width: 100%;
+  font-weight: 400;
+}
+.recovery .actions {
+  justify-content: flex-end;
+  gap: 16px;
+  font-size: 13px;
+}
+.recovery .actions label {
+  gap: 5px;
+}
+.recovery input[type='checkbox'] {
+  accent-color: var(--blue);
+  width: 16px;
+  height: 16px;
+}
+.recovery .decline {
+  color: #a42c46;
+  border: 1px solid #edb6c1;
+  border-radius: 8px;
+  padding: 10px 18px;
+  margin-right: auto;
+}
+.recovery button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.recovery .record {
+  width: 100%;
+  text-align: left;
+  display: grid;
+  grid-template-columns: 155px 70px 100px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+  font-weight: 400;
+}
+.recovery time {
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.recovery .more {
+  margin-top: 15px;
+}
+@media (max-width: 940px) {
+  .recovery .record {
+    grid-template-columns: 1fr auto auto;
+  }
+  .recovery .record > span:nth-child(4) {
+    grid-column: span 2;
+  }
+  .recovery .panel {
+    padding: 16px;
+  }
+  .recovery dl {
+    grid-template-columns: 68px minmax(0, 1fr);
+  }
+}
+.recovery .filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 14px;
+  font-size: 13px;
+}
+.recovery .filters label {
+  flex: 1;
+  min-width: 140px;
+  font-weight: 600;
+}
+.recovery .filters label:has(input[type='datetime-local']) {
+  min-width: 198px;
+}
+.recovery .filters input {
+  display: block;
+  border: 1px solid #cad4e4;
+  border-radius: 7px;
+  padding: 9px;
+  margin-top: 8px;
+  width: 100%;
+  font-weight: 400;
+  height: 39px;
+}
+.recovery .filters input:read-only {
+  background: #f5f7fb;
+}
+.recovery .filters button {
+  height: 39px;
+}
