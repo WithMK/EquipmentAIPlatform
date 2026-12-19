@@ -33,6 +33,9 @@ import {
   roles,
   projects,
   situations,
+  info,
+  historyFor,
+  logsFor,
   snapshot,
   type Project,
   type Scenario,
@@ -446,7 +449,14 @@ function App() {
           ) : path === center ? (
             <Center items={data.items} />
           ) : service ? (
-            <Detail key={service.id} role={role} s={service} />
+            <Detail
+              key={service.id}
+              role={role}
+              s={service}
+              {...info[service.id]}
+              history={historyFor(service, role)}
+              logEntries={logsFor(service, role)}
+            />
           ) : (
             <div className="panel empty">
               요청한 항목을 찾을 수 없습니다.

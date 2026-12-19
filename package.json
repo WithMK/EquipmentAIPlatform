@@ -11,7 +11,8 @@
     "build": "tsc --noEmit && vite build && node offline.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "test": "node --experimental-strip-types --test test/*.test.mjs",
-    "test:ui": "playwright test"
+    "test:ui": "playwright test",
+    "build:live": "tsc --noEmit && vite build --mode live && node offline.mjs --live"
   },
   "dependencies": {
     "lucide-react": "0.577.0",

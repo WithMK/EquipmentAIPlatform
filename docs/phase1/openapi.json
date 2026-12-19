@@ -13,6 +13,9 @@
   "security": [
     {
       "session": []
+    },
+    {
+      "localViewer": []
     }
   ],
   "paths": {
@@ -933,6 +936,11 @@
   },
   "components": {
     "securitySchemes": {
+      "localViewer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "로컬 Phase 1A 전용 읽기 키. 운영망 세션과 별개이며 쓰기 권한 없음"
+      },
       "session": {
         "type": "apiKey",
         "in": "cookie",
