@@ -2,6 +2,83 @@ import { useEffect, useState } from 'react'
 import { RefreshCw, BellRing, Files, Tags, FileWarning } from 'lucide-react'
 import './analysis.css'
 
+type Collection = {
+  available: boolean
+  items: {
+    machine: string
+    pc: string
+    state: string
+    day: string
+    attempts: number
+    checked_at: string
+  }[]
+}
+const states: Record<string, string> = {
+  OK: '게시 완료',
+  RUNNING: '수집 시작',
+  PENDING: '수집 보류',
+  MISSING: '폴더 또는 마감 파일 없음',
+  DISK: '여유 공간 부족',
+  INCOMPLETE: '파일 수 불일치',
+  CONFLICT: '동일 개정 변경',
+  TIMEOUT: '응답 시간 초과',
+  ACCESS: '접근 거부',
+  LIMIT: '파일 한도 초과',
+  WRITING: '작성 중',
+  MACHINE: '설비 불일치',
+  DATE: '날짜 불일치',
+  ARCHIVE_HASH: '보관 파일 해시 불일치',
+}
+function CollectionStatus({ data }: { data: Collection }) {
+  if (!data.available)
+    return (
+      <p role="alert">
+        수집 상태 파일을 읽을 수 없습니다. 기존 분석 자료는 조회할 수 있습니다.
+      </p>
+    )
+  const current = data.items.filter((x) => x.state !== 'OK')
+  const latest = data.items.filter((x) => !x.pc && x.state === 'OK')
+  if (!data.items.length) return null
+  return (
+    <div className="panel hub-collection">
+      <div className="hub-line">
+        <h2>DatasetHub 자동 수집</h2>
+        <span>마지막 기록 · KST</span>
+      </div>
+      {current.length > 0 && (
+        <strong>
+          미완료 내역이 있습니다. 아래 분석은 게시가 끝난 개정만 사용합니다.
+        </strong>
+      )}
+      {[...new Set(data.items.map((x) => x.machine))].map((machine) => {
+        const published = latest.find((x) => x.machine === machine)
+        const pending = current.filter((x) => x.machine === machine)
+        return (
+          <details key={machine} open={!!pending.length}>
+            <summary>
+              {machine}　
+              {published
+                ? '게시 완료 ' +
+                  published.day +
+                  ' · 확인 ' +
+                  published.checked_at
+                : '최근 게시 기록 없음'}
+            </summary>
+            {pending.length
+              ? pending.map((x) => (
+                  <div key={x.day + x.pc}>
+                    {x.day} · {x.pc || '설비 전체'} ·{' '}
+                    {states[x.state] ?? x.state} · 시도 {x.attempts}회 ·{' '}
+                    {x.checked_at}
+                  </div>
+                ))
+              : '표시된 수집 기록에 미완료 항목이 없습니다.'}
+          </details>
+        )
+      })}
+    </div>
+  )
+}
 type Snapshot = {
   id: string
   machine: string
@@ -96,6 +173,9 @@ const reasons: Record<string, string> = {
   INCOMPLETE: '수집 완료를 기다리고 있습니다.',
   BUSY: '분석 중입니다. 잠시 후 다시 시도하세요.',
 }
+function shortId(id: string) {
+  return id.length > 15 ? id.slice(0, 9) + '…' : id
+}
 function time(t: string) {
   const [sec, ms = ''] = t.replace('T', ' ').split('.')
   return (sec.length === 16 ? sec + ':00' : sec) + '.' + ms.padEnd(3, '0')
@@ -112,6 +192,9 @@ export function Analysis({
   csrf: string | null
   expire: () => void
 }) {
+  const [collection, setCollection] = useState<Collection>()
+  const [batch, setBatch] = useState(0)
+  const [total, setTotal] = useState(0)
   const [catalog, setCatalog] = useState<Snapshot[]>()
   const [query, setQuery] = useState<Query>()
   const [result, setResult] = useState<Result>()
@@ -122,18 +205,24 @@ export function Analysis({
     if (s && !s.ready) return
     const ctrl = new AbortController()
     const path = query ? 'report' : 'snapshots'
-    fetch('/ai/api/v1/analysis/' + path + '?project_id=local', {
-      method: query ? 'POST' : 'GET',
-      cache: 'no-store',
-      redirect: 'error',
-      headers: {
-        Authorization: 'Bearer ' + token,
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': csrf ?? '',
+    fetch(
+      '/ai/api/v1/analysis/' +
+        path +
+        '?project_id=local' +
+        (query ? '' : '&page=' + batch),
+      {
+        method: query ? 'POST' : 'GET',
+        cache: 'no-store',
+        redirect: 'error',
+        headers: {
+          Authorization: 'Bearer ' + token,
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': csrf ?? '',
+        },
+        body: query ? JSON.stringify(query) : undefined,
+        signal: AbortSignal.any([ctrl.signal, AbortSignal.timeout(30000)]),
       },
-      body: query ? JSON.stringify(query) : undefined,
-      signal: AbortSignal.any([ctrl.signal, AbortSignal.timeout(30000)]),
-    })
+    )
       .then(async (res) => {
         const data = await res.json()
         if (ctrl.signal.aborted) return
@@ -152,6 +241,8 @@ export function Analysis({
         }
         if (query) setResult(data)
         else {
+          setCollection(data.collection)
+          setTotal(data.total)
           setCatalog(data.items)
           if (data.items.length) setQuery(requestFor(data.items[0]))
         }
@@ -160,11 +251,19 @@ export function Analysis({
         if (!ctrl.signal.aborted) setError('분석 서버 연결에 실패했습니다.')
       })
     return () => ctrl.abort()
-  }, [token, csrf, cycle, query, s])
+  }, [token, csrf, cycle, query, s, batch])
   function load(next?: Query) {
     setResult(undefined)
     setError('')
     setQuery(next)
+  }
+  function refresh(page: number) {
+    load()
+    setBatch(page)
+    setCatalog(undefined)
+    setCollection(undefined)
+    setTotal(0)
+    setCycle((c) => c + 1)
   }
   return (
     <section className="hub">
@@ -173,18 +272,28 @@ export function Analysis({
           <small>DATASET HUB</small>
           <h1>로그·알람 분석</h1>
         </div>
-        <button
-          className="link"
-          onClick={() => {
-            load()
-            setCatalog(undefined)
-            setCycle((c) => c + 1)
-          }}
-        >
+        <button className="link" onClick={() => refresh(0)}>
           <RefreshCw size={15} />
           목록 새로고침
         </button>
       </div>
+      {collection && <CollectionStatus data={collection} />}
+      {total > 200 && (
+        <div className="hub-line">
+          <button disabled={!batch} onClick={() => refresh(batch - 1)}>
+            최신 목록
+          </button>
+          <span>
+            스냅샷 {batch + 1} / {Math.ceil(total / 200)}
+          </span>
+          <button
+            disabled={(batch + 1) * 200 >= total}
+            onClick={() => refresh(batch + 1)}
+          >
+            이전 목록
+          </button>
+        </div>
+      )}
       {s && query && (
         <div className="panel">
           <div className="hub-line">
@@ -395,7 +504,8 @@ function Report({
             <h2>
               원본 로그{' '}
               <small>
-                {f.pc} · {f.file_id}.log · r{r.source.revision} · {f.line}행
+                {f.pc} · <span title={f.file_id}>{shortId(f.file_id)}.log</span>{' '}
+                · r{r.source.revision} · {f.line}행
               </small>
             </h2>
             <pre>
@@ -415,6 +525,7 @@ function Report({
             </pre>
             <details>
               <summary>11개 필드와 원본 SHA-256</summary>
+              <div>File ID　{f.file_id}</div>
               {[
                 time(f.at),
                 s.machine,
@@ -482,7 +593,9 @@ function Report({
                   <span>
                     {x.phase} · {x.status}
                   </span>
-                  <span>{x.id}</span>
+                  <span title={x.id}>
+                    {shortId(x.file_id)}:{x.line}
+                  </span>
                 </div>
               ))}
             </div>

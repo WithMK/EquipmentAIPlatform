@@ -1,6 +1,6 @@
 # Phase 3 · DatasetHub 로그·알람 분석
 
-[DatasetHub 입력 규격](https://github.com/WithMK/DatasetHub/blob/8cc65fa/docs/standard-log-input.md)의 SEM_LOG 2.0 파일을 분석한다. 확인한 DatasetHub 개정에는 운영 조회 API와 수집 구현이 없다. 아래 snapshot.json은 플랫폼에서 정의한 교환 형식이다. 설비 PC 직접 접근, 예약 수집, 제어, 원인 추정, 모델 전송은 하지 않는다. 승인된 현장 표본으로 알람 규칙·실행 키·시각·건수를 대조한 뒤 운영에 적용한다.
+[DatasetHub 입력 규격](https://github.com/WithMK/DatasetHub/blob/8cc65fa/docs/standard-log-input.md)의 SEM_LOG 2.0 파일을 분석한다. 자동 수집은 [Phase 3B 연결 안내](COLLECTION.md)를 참고한다. 아래 snapshot.json은 플랫폼에서 정의한 교환 형식이다. 포털 자체는 설비 PC 직접 접근, 예약 수집, 제어, 원인 추정, 모델 전송을 하지 않는다. 승인된 현장 표본으로 알람 규칙·실행 키·시각·건수를 대조한 뒤 운영에 적용한다.
 
 ## Windows x64 패키지로 시험
 
@@ -40,7 +40,7 @@ $env:Platform__HubMachines__0 = 'TRIM_DEMO_001'
 - 설비·PC·파일 ID는 영문 숫자와 밑줄, 하이픈 1~80자다. UTF-8(BOM 선택), 첫 줄 SEM_LOG_Version=2.0과 첫 두 줄 내 정확한 컬럼명 헤더를 선택적으로 허용한다. 탭 11열, 빈 필드, 1부터 시작하는 물리 행 번호를 유지한다. 다른 설비, 중복 파일, 해시·행 수 불일치는 분석을 막는다. 개별 형식 오류는 사유와 예시 위치를 반환한다.
 - OperationStatus가 Event이고 LogType과 Status가 지정값과 일치할 때 OperationName을 알람 코드로 센다. 발생 행 수이며 장애 사건 수와 다를 수 있다. references에는 alarm, deployment, code, action 문자열을 담는다. 동일 알람과 배포 버전의 등록 자료만 표시한다. 외부 코드 저장소나 RAG를 자동 검색하지 않는다.
 - execution_rule이 none이면 시간 계산을 보류한다. exec-id-v1은 Data 전체가 ExecId=A1 형태이고 ID가 PC별로 고유한 경우에만 쓴다. Start와 End 한 쌍의 동작·Scope·Recipe·LOT·제품이 일치해야 한다. 중복, 역전, 미완성, 필터나 비교 경계를 가로지르는 실행은 제외한다. 같은 설비·배포 안에서 PC·Recipe·Scope·동작별 중앙값과 p95(오름차순에서 0.95 × 표본 수를 올림한 순위)를 계산한다. 기준 중앙값이 0이거나 표본이 없으면 증감률을 표시하지 않는다.
-- 단일 사용자용으로 한 번에 한 요청을 분석한다. 허용 스냅샷 최대 200개, 개별 목록 256 KiB, 스냅샷당 500파일·32 MiB·10만 행, 행당 16,384자까지다. 큰 자료는 닫힌 실행 단위로 나눈다. 스키마 오류가 있는 목록은 수정·격리 후 다시 조회한다.
+- 단일 사용자용으로 한 번에 한 요청을 분석한다. 허용 스냅샷 최대 5,000개(페이지당 200개), 개별 목록 256 KiB, 스냅샷당 500파일·32 MiB·10만 행, 행당 16,384자까지다. 큰 자료는 닫힌 실행 단위로 나눈다. 스키마 오류가 있는 목록은 수정·격리 후 다시 조회한다.
 
 ## API와 검증
 
