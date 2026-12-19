@@ -72,7 +72,7 @@ static class SnapshotReader
             var id = Convert.ToHexString(SHA256.HashData(bytes));
             var m = JsonSerializer.Deserialize<Snapshot>(bytes, Json) ?? throw new JsonException();
             if (!allowed.Contains(m.Machine)) continue;
-            if (!seen.Add(id) || seen.Count > 200 || m.Schema != 1 || !ValidId(m.Machine) || m.Revision < 1 ||
+            if (!seen.Add(id) || seen.Count > 5000 || m.Schema != 1 || !ValidId(m.Machine) || m.Revision < 1 ||
                 m.RequiredPcs.Length == 0 || m.RequiredPcs.Any(pc => !ValidId(pc)) ||
                 m.RequiredPcs.Distinct().Count() != m.RequiredPcs.Length || m.Files.Length > 500 ||
                 m.Files.Any(f => f == null || !ValidId(f.FileId) || !m.RequiredPcs.Contains(f.Pc) || f.Revision < 1 || f.Lines < 1 ||

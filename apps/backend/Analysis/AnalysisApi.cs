@@ -25,10 +25,16 @@ static class AnalysisApi
             if (!await gate.WaitAsync(TimeSpan.FromSeconds(3), stop)) return Fail(503, "BUSY");
             try
             {
-                var catalog = SnapshotReader.Catalog(settings).OrderByDescending(x => x.Info.CollectedAt, StringComparer.Ordinal).ToArray();
+                var catalog = SnapshotReader.Catalog(settings);
+                var page = 0;
+                if (!post && req.Query.ContainsKey("page") && (!int.TryParse(req.Query["page"], out page) || page is < 0 or > 25)) return Fail(400, "INVALID_FILTER");
+                var list = post ? [] : catalog.OrderByDescending(x => x.Info.Start, StringComparer.Ordinal)
+                    .ThenByDescending(x => x.Info.CollectedAt, StringComparer.Ordinal).ThenByDescending(x => x.Info.Revision).ThenBy(x => x.Id).ToArray();
                 if (q == null) return Results.Ok(new
                 {
-                    items = catalog.Select(x =>
+                    collection = Collection.Read(settings),
+                    total = list.Length,
+                    items = list.Skip(page * 200).Take(200).Select(x =>
                     {
                         var m = x.Info;
                         return new

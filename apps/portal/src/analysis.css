@@ -210,3 +210,17 @@
   color: #344967;
   width: auto;
 }
+.hub-collection h2 {
+  margin: 0;
+}
+.hub-collection strong {
+  color: #a74214;
+  font-size: 13px;
+}
+.hub-collection details {
+  margin: 5px 0 0;
+}
+.hub-collection summary {
+  font-size: 13px;
+  color: #244270;
+}
