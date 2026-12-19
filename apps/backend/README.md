@@ -1,5 +1,7 @@
 # 로컬 포털 · 문서 검색과 서비스 관리
 
+**[AI Assistant · 대화 이력과 연속 질문](ASSISTANT.md)** · assistant 키로 로그인하면 포털에서 이전 대화를 열어 질문을 이어갈 수 있습니다. Hermes가 근거 검색과 ContextManager 호출을 담당합니다.
+
 **[Phase 2 · 문서 검색과 인용 답변](DOCUMENTS.md)** · 전용 reader 키로 로그인하면 최신 활성 문서를 검색하고, 답변의 인용 번호에서 개정과 원문 발췌를 확인할 수 있습니다. 기존 서비스 제어 권한과 분리됩니다.
 
 **[EquipmentRAG·Hermes 실행 관리](MANAGED.md)** · managed 모드는 운영자 요청과 별도 승인으로 로컬 Python 서버를 시작하거나 유휴 상태에서 재시작한다. 기본 off는 조회 전용이며 lab·windows는 시험 워커 전용이다.

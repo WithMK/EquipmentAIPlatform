@@ -5,7 +5,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 
 // Installation paths belong to the local administrator. No command line comes from HTTP.
-sealed record Managed(string Id, string Python, string DirectoryPath, int Port, int RagPort, string Workspace, string WorkspaceId, string StateDb, string Context, string RagConfig = "config.yaml")
+sealed record Managed(string Id, string Python, string DirectoryPath, int Port, int RagPort, string Workspace, string WorkspaceId, string StateDb, string Context, string RagConfig = "config.yaml", string ContextModel = "")
 {
     [System.Text.Json.Serialization.JsonIgnore] public string Fingerprint => ":" + Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(this)));
 
@@ -43,7 +43,7 @@ sealed record Managed(string Id, string Python, string DirectoryPath, int Port, 
             throw new InvalidOperationException("Invalid Hermes state path");
         yield return new("rag", PathSetting("RagPython", true), ragRoot, rag, rag, "", "", "", "", ragConfig);
         yield return new("hermes", PathSetting("HermesPython", true), hermesRoot, PortFor("hermes"), rag,
-            PathSetting("WorkspaceRoot"), workspaceId, db, context!);
+            PathSetting("WorkspaceRoot"), workspaceId, db, context!, ContextModel: section["ContextModel"]?.Trim() ?? "");
     }
 
     public bool Available()
@@ -70,6 +70,12 @@ sealed record Managed(string Id, string Python, string DirectoryPath, int Port, 
             CreateNoWindow = true
         };
         info.Environment["PLATFORM_RAG_CONFIG"] = RagConfig;
+        if (Id == "rag")
+        {
+            info.Environment.Remove("AO_API_KEY");
+            info.Environment.Remove("CONTEXT_MANAGER_API_KEY");
+        }
+        info.Environment["PLATFORM_CONTEXT_MODEL"] = ContextModel;
         info.Environment["PLATFORM_INSTANCE"] = instance;
         foreach (var value in new[]{"-I",Path.Combine(AppContext.BaseDirectory,"Recovery","host.py"),Id,
             Port.ToString(),dir,RagPort.ToString(),Workspace,WorkspaceId,StateDb,Context}) info.ArgumentList.Add(value);

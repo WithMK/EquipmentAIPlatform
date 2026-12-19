@@ -150,7 +150,9 @@ def hermes():
 
     # Keep the original CLI's workspace, engine, provider and lock initialization.
     uvicorn.run = run
-    web_cli.main(['--workspace-id', workspace_id, '--workspace-root', workspace,
+    model = os.environ.pop('PLATFORM_CONTEXT_MODEL', '')
+    options = ['--context-model='+model] if model else []
+    web_cli.main(options + ['--workspace-id', workspace_id, '--workspace-root', workspace,
                   '--context-manager-base-url', context, '--state-db', state_db, '--port', port,
                   '--equipment-rag-base-url', 'http://127.0.0.1:'+rag_port])
 

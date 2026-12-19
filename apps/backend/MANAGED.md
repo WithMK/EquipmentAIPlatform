@@ -32,7 +32,7 @@ Platform.exe 옆 appsettings.json의 Platform 객체에 아래 값을 합친다.
 }
 ```
 
-ContextOrigin은 기존 ContextManager 주소로 바꾼다. 플랫폼이 ContextManager를 시작하지 않는다. 두 서비스와 ContextManager는 같은 PC의 127.0.0.1 HTTP 주소만 허용한다. EquipmentRAG는 기본으로 config/config.yaml을 사용한다. [문서 검색](DOCUMENTS.md) 설정으로 RagLocalConfig를 true로 지정하면 config/config.local.yaml을 사용한다. 소스 또는 설정 변경 시 개정 번호도 올린다.
+ContextOrigin은 기존 ContextManager 주소로 바꾼다. [AI Assistant](ASSISTANT.md)를 사용할 경우 실행 전 AO_API_KEY와 ContextModel도 설정한다. 플랫폼이 ContextManager를 시작하지 않는다. 두 서비스와 ContextManager는 같은 PC의 127.0.0.1 HTTP 주소만 허용한다. EquipmentRAG는 기본으로 config/config.yaml을 사용한다. [문서 검색](DOCUMENTS.md) 설정으로 RagLocalConfig를 true로 지정하면 config/config.local.yaml을 사용한다. 소스 또는 설정 변경 시 개정 번호도 올린다.
 
 ## 운영 순서
 

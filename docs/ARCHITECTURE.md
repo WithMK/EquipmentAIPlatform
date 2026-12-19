@@ -1,5 +1,7 @@
 # 전체 시스템 아키텍처
 
+**[AI Assistant · 대화 이력과 연속 질문](../apps/backend/ASSISTANT.md)** · assistant 키로 로그인하면 포털에서 이전 대화를 열어 질문을 이어갈 수 있습니다. Hermes가 근거 검색과 ContextManager 호출을 담당합니다.
+
 **[Phase 2 · 문서 검색과 인용 답변](../apps/backend/DOCUMENTS.md)** · 전용 reader 키로 로그인하면 최신 활성 문서를 검색하고, 답변의 인용 번호에서 개정과 원문 발췌를 확인할 수 있습니다. 기존 서비스 제어 권한과 분리됩니다.
 
 [공통 아키텍처 기준](ECOSYSTEM_ARCHITECTURE.md) v0.3을 플랫폼 내부 설계에 적용한다. 아래는 목표 구조다. 기존 시스템의 실제 지원 범위와 제안 API는 [서비스 연동](SERVICE_INTEGRATION.md)에서 구분한다.

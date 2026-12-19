@@ -28,6 +28,7 @@ import { time, statusText, type Service } from '../../control-center/model'
 import { center, go, useRoute } from './navigation'
 import './style.css'
 import './live.css'
+import { Assistant } from './Assistant'
 import { Documents } from './Documents'
 import {
   Recovery,
@@ -150,6 +151,8 @@ function Live() {
   const [session, setSession] = useState<Session>()
   const operator = session?.user_id === 'operator'
   const approver = session?.user_id === 'approver'
+  const chatUser = session?.user_id === 'assistant'
+  const chat = chatUser && path === '/assistant'
   const reader = session?.user_id === 'reader'
   const documents = reader && path === '/documents'
   const management =
@@ -191,7 +194,7 @@ function Live() {
     setDrawer(false)
   }
   useEffect(() => {
-    if (!key || management || documents) return
+    if (!key || management || documents || chat) return
     const ctrl = new AbortController()
     let pending = false
     async function refresh() {
@@ -258,7 +261,7 @@ function Live() {
       clearInterval(timer)
       document.removeEventListener('visibilitychange', refresh)
     }
-  }, [key, id, cycle, management, documents])
+  }, [key, id, cycle, management, documents, chat])
   const current = detail?.service.id === id ? detail : undefined
   const observed = id ? current?.observed_at : list?.observed_at
   useEffect(() => {
@@ -283,6 +286,7 @@ function Live() {
         expired={expired}
         login={(k, s) => {
           setSession(s)
+          if (s.user_id === 'assistant' && path === '/') go('/assistant', true)
           if (s.user_id === 'reader' && path === '/') go('/documents', true)
           setKey(k)
         }}
@@ -319,19 +323,25 @@ function Live() {
         </button>
         <div className="crumb">
           <Activity size={17} />
-          {documents ? '지식 검색' : 'Control Center'}{' '}
+          {chat
+            ? '워크스페이스'
+            : documents
+              ? '지식 검색'
+              : 'Control Center'}{' '}
           <ChevronRight size={14} />
           <strong>{title}</strong>
         </div>
         <span className="live-label">
           <i />
-          {documents
-            ? '문서 열람'
-            : management
-              ? session.managed_services?.length
-                ? '로컬 서비스 관리'
-                : '시험 서비스 전용'
-              : '실서비스 조회'}
+          {chat
+            ? '대화 모드'
+            : documents
+              ? '문서 열람'
+              : management
+                ? session.managed_services?.length
+                  ? '로컬 서비스 관리'
+                  : '시험 서비스 전용'
+                : '실서비스 조회'}
         </span>
         <button className="user" onClick={() => logout()}>
           <LogOut size={16} />
@@ -379,15 +389,17 @@ function Live() {
         <div className="bottom">
           <div>
             <ShieldCheck size={16} />
-            {reader
-              ? '문서 열람자'
-              : operator
-                ? '운영자'
-                : approver
-                  ? '승인자'
-                  : '읽기 전용'}{' '}
+            {chatUser
+              ? '대화 사용자'
+              : reader
+                ? '문서 열람자'
+                : operator
+                  ? '운영자'
+                  : approver
+                    ? '승인자'
+                    : '읽기 전용'}{' '}
             <span>
-              {reader
+              {chatUser || reader
                 ? 'Phase 2'
                 : operator || approver
                   ? 'Phase 1B'
@@ -398,7 +410,13 @@ function Live() {
       </aside>
       <main>
         <div className="inner">
-          {documents ? (
+          {chat ? (
+            <Assistant
+              token={key}
+              csrf={session.csrf_token}
+              expire={() => logout(true)}
+            />
+          ) : documents ? (
             <Documents
               token={key}
               csrf={session.csrf_token}
@@ -470,9 +488,11 @@ function Live() {
                             className="link"
                             onClick={() =>
                               go(
-                                reader && s.id === 'rag'
-                                  ? '/documents'
-                                  : center + '/' + s.id,
+                                chatUser && s.id === 'hermes'
+                                  ? '/assistant'
+                                  : reader && s.id === 'rag'
+                                    ? '/documents'
+                                    : center + '/' + s.id,
                               )
                             }
                           >
@@ -489,8 +509,9 @@ function Live() {
                       ))}
                       {assistant && (
                         <p className="footnote">
-                          Hermes는 같은 PC에서 승인된 주소로 직접 이용하세요.
-                          모델 추론·실제 검색은 이 화면에서 시험하지 않습니다.
+                          포털 대화는 assistant 키로 로그인하세요. Hermes는 같은
+                          PC에서 승인된 주소로 직접 이용하세요. 모델 추론·실제
+                          검색은 이 화면에서 시험하지 않습니다.
                         </p>
                       )}
                     </article>
