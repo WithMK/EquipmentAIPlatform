@@ -1,0 +1,205 @@
+.chat-layout {
+  display: grid;
+  grid-template-columns: clamp(210px, 22vw, 285px) minmax(0, 1fr);
+  gap: 18px;
+}
+.chat-layout > .panel {
+  display: flex;
+  flex-direction: column;
+  padding: 20px;
+  height: max(540px, calc(100dvh - 195px));
+}
+.chat h2,
+.chat h3,
+.chat summary,
+.chat-title,
+.chat form {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.chat h2 {
+  font-size: 16px;
+}
+.chat .threads h2 {
+  margin: 25px 0 14px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.threads h2 button,
+.chat-title button {
+  margin-left: auto;
+  padding: 4px;
+  color: var(--muted);
+}
+.thread-list,
+.messages {
+  min-height: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  flex: 1;
+}
+.thread-list button {
+  width: 100%;
+  justify-content: start;
+  align-items: start;
+  line-height: 1.6;
+  text-align: left;
+  padding: 12px;
+  border-radius: 9px;
+  margin-bottom: 4px;
+}
+.thread-list button:hover,
+.thread-list [aria-current] {
+  background: #ecf3ff;
+  color: #1855c6;
+}
+.thread-list svg {
+  margin-top: 4px;
+}
+.thread-list small,
+.chat .task {
+  display: block;
+  margin-top: 5px;
+  font-weight: 400;
+  color: var(--muted);
+  font-size: 11px;
+}
+.chat-title {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 15px;
+}
+.chat-title h2 {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat .messages {
+  padding: 18px 10px 6px 3px;
+}
+.chat .chat-intro {
+  display: grid;
+  text-align: center;
+  place-items: center;
+  align-content: center;
+  gap: 12px;
+  height: 100%;
+}
+.chat-intro svg,
+.exchange h3 svg {
+  color: var(--blue);
+}
+.chat .exchange {
+  margin-bottom: 26px;
+}
+.chat .question,
+.chat .reply {
+  white-space: pre-wrap;
+  line-height: 1.75;
+}
+.chat .question {
+  margin: 0 0 18px auto;
+  width: fit-content;
+  max-width: 88%;
+  border-radius: 15px 15px 3px 15px;
+  color: #123e88;
+  background: #eaf2ff;
+  padding: 11px 16px;
+}
+.chat h3 {
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+.chat h3 small,
+.chat .chat-hint {
+  font-weight: 400;
+  color: var(--muted);
+}
+.chat details {
+  margin: 10px 0;
+  background: #f5f8fb;
+  padding: 10px 13px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.chat summary {
+  cursor: pointer;
+  color: #2356ae;
+  font-weight: 600;
+}
+.chat summary::after {
+  content: '+';
+  margin-left: auto;
+}
+.chat details[open] summary::after {
+  content: '−';
+}
+.chat details p {
+  margin-top: 7px;
+}
+.chat form {
+  border: 1px solid #c4d1e3;
+  border-radius: 12px;
+  padding: 10px;
+  margin-top: 10px;
+}
+.chat form:focus-within {
+  border-color: var(--blue);
+}
+.chat textarea {
+  font: inherit;
+  line-height: 1.6;
+  padding: 4px;
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  resize: vertical;
+  max-height: 155px;
+}
+.chat .chat-hint {
+  margin-top: 10px;
+}
+.chat button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+@media (max-width: 900px) {
+  .chat-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .chat .threads {
+    height: auto;
+    padding: 12px;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 8px;
+  }
+  .chat .threads h2 {
+    margin: 0 0 0 8px;
+  }
+  .chat .thread-list {
+    grid-column: 1/-1;
+    display: flex;
+    gap: 6px;
+  }
+  .chat .thread-list button {
+    min-width: 190px;
+    padding: 6px;
+  }
+  .chat .thread-list span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .chat .conversation {
+    height: max(475px, calc(100dvh - 325px));
+    padding: 14px;
+  }
+  .chat form .primary {
+    padding: 10px;
+    gap: 5px;
+  }
+}

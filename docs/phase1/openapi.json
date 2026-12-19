@@ -1753,6 +1753,7 @@
                     "enum": [
                       "portal.read",
                       "documents.read",
+                      "assistant.chat",
                       "services.read",
                       "logs.read",
                       "restart.request",

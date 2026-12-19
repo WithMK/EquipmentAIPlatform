@@ -6,6 +6,7 @@ sealed class Policy(string root, string driver, string configVersion, Managed? m
     public Managed? Service => managed;
     public string Target => managed?.Id ?? "test-worker";
     public string Data => managed == null ? root : Path.Combine(root, Target);
+    public const string Assistant = "assistant";
     public const string Reader = "reader";
     public const string Operator = "operator", Approver = "approver", Viewer = "local-viewer";
     public string Root => root;
@@ -13,15 +14,15 @@ sealed class Policy(string root, string driver, string configVersion, Managed? m
     public string Driver => driver;
     public bool Enabled => managed != null || driver is "lab" or "windows";
     public string Version => $"{driver}:{configVersion}" + managed?.Fingerprint;
-    readonly Dictionary<string, string> csrf = new() { [Reader] = NewKey(), [Operator] = NewKey(), [Approver] = NewKey() };
+    readonly Dictionary<string, string> csrf = new() { [Assistant] = NewKey(), [Reader] = NewKey(), [Operator] = NewKey(), [Approver] = NewKey() };
     public string? Csrf(string role) => csrf.GetValueOrDefault(role);
     public static string NewKey() => Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
     static string Hash(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 
-    string RolePath(string role) => Path.Combine(root, (managed == null || role == Reader ? "" : "managed-") + role + ".sha256");
+    string RolePath(string role) => Path.Combine(root, (managed == null || role is Reader or Assistant ? "" : "managed-") + role + ".sha256");
     public void Issue(string role)
     {
-        if (role is not (Operator or Approver or Reader)) throw new ArgumentException("Use reader, operator or approver");
+        if (role is not (Operator or Approver or Reader or Assistant)) throw new ArgumentException("Use assistant, reader, operator or approver");
         var token = NewKey();
         var path = RolePath(role);
         var temp = path + "." + Guid.NewGuid().ToString("N");
@@ -48,12 +49,15 @@ sealed class Policy(string root, string driver, string configVersion, Managed? m
     {
         if (!header.StartsWith("Bearer ", StringComparison.Ordinal) || header.Length != 71) return null;
         var hash = Convert.FromHexString(Hash(header[7..]));
-        try
+        foreach (var role in new[] { Reader, Assistant })
         {
-            var path = RolePath(Reader);
-            if (File.Exists(path) && CryptographicOperations.FixedTimeEquals(hash, Convert.FromHexString(File.ReadAllText(path).Trim()))) return Reader;
+            try
+            {
+                var path = RolePath(role);
+                if (File.Exists(path) && CryptographicOperations.FixedTimeEquals(hash, Convert.FromHexString(File.ReadAllText(path).Trim()))) return role;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException) { }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException) { }
         if (!Enabled || Roles() is not { } roles) return null;
         if (CryptographicOperations.FixedTimeEquals(hash, Convert.FromHexString(roles.Operator))) return Operator;
         if (CryptographicOperations.FixedTimeEquals(hash, Convert.FromHexString(roles.Approver))) return Approver;

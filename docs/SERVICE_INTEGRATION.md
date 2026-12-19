@@ -12,6 +12,7 @@
 
 | 연결 | 상태 | 통합 시 확인할 내용 |
 |---|---|---|
+| 포털 → Hermes A/O | [AI Assistant](../apps/backend/ASSISTANT.md) · POST /v1/chat/completions | 대화별 이력 분리, 이전 문답 한도, 키·모델 설정, 현재 작업 ID와 근거 |
 | 포털 → EquipmentRAG | [문서 열람](../apps/backend/DOCUMENTS.md) · POST /v1/retrieve, POST /v1/answer | 문서 전용 최신 활성본, 프로젝트 범위, 같은 응답의 출처 번호와 개정 |
 | A/O → EquipmentRAG | [기존 호출](https://github.com/WithMK/Hermes_equip) · `GET /health`, `POST /v1/retrieve` | 프로젝트 필터, 문서·코드 출처 ID, 자료 교체 후 재색인, 검색 실패 표시 |
 | A/O → C/M → llama.cpp | 기존 A/O 호출 경로 `POST /v1/chat/completions` | 실제 C/M 인증·요청·응답·세션·요약·토큰 한도·오류를 먼저 기록한다. 호환 서비스가 있으면 재사용한다. |
