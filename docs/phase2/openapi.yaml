@@ -1,0 +1,108 @@
+openapi: 3.1.0
+info:
+  title: Equipment AI Platform · 문서 검색과 인용 답변
+  version: 0.1.0
+  description: reader 전용. 같은 출처에서 /session의 csrf_token을 사용한다.
+servers:
+  - url: /ai/api/v1
+security:
+  - reader: []
+    csrf: []
+paths:
+  /documents/search:
+    parameters:
+      - $ref: '#/components/parameters/project'
+    post:
+      operationId: searchDocuments
+      summary: 최신 활성 문서 검색
+      requestBody:
+        $ref: '#/components/requestBodies/query'
+      responses:
+        '200':
+          $ref: '#/components/responses/result'
+        default:
+          $ref: '#/components/responses/error'
+  /documents/answer:
+    parameters:
+      - $ref: '#/components/parameters/project'
+    post:
+      operationId: answerFromDocuments
+      summary: 문서 근거와 인용을 포함한 답변
+      requestBody:
+        $ref: '#/components/requestBodies/query'
+      responses:
+        '200':
+          $ref: '#/components/responses/result'
+        default:
+          $ref: '#/components/responses/error'
+components:
+  securitySchemes:
+    reader: {type: http, scheme: bearer}
+    csrf: {type: apiKey, in: header, name: X-CSRF-Token}
+  parameters:
+    project:
+      name: project_id
+      in: query
+      required: true
+      schema: {type: string, const: local}
+  requestBodies:
+    query:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [query_text, top_k]
+            properties:
+              query_text: {type: string, minLength: 1, maxLength: 1200}
+              top_k: {type: integer, minimum: 1, maximum: 10}
+              unit: {type: [string, 'null'], maxLength: 80}
+              document_type: {type: [string, 'null'], maxLength: 80}
+  responses:
+    error:
+      description: 권한, 입력, 동시 요청, 외부 서비스 또는 시간 제한 오류
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [code, message, trace_id]
+            properties:
+              code: {type: string}
+              message: {type: string}
+              trace_id: {type: string}
+    result:
+      description: answered 상태만 답변을 포함한다. 인용 ID는 현재 응답 안에서만 유효하다.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [state, answer, citations, model, sources]
+            properties:
+              state: {enum: [results, answered, empty, unverified, incomplete]}
+              answer: {type: [string, 'null']}
+              citations:
+                type: array
+                uniqueItems: true
+                items: {type: string, pattern: '^S[1-9][0-9]*$'}
+              model: {type: string}
+              sources:
+                type: array
+                maxItems: 10
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [source_id, file_name, revision, document_type, section, subsection, page, slide, sheet, cell_range, text]
+                  properties:
+                    source_id: {type: string, pattern: '^S[1-9][0-9]*$'}
+                    file_name: {type: string}
+                    revision: {type: string}
+                    document_type: {type: string}
+                    section: {type: string}
+                    subsection: {type: string}
+                    page: {type: integer}
+                    slide: {type: integer}
+                    sheet: {type: string}
+                    cell_range: {type: string}
+                    text: {type: string}

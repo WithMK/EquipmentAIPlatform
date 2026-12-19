@@ -21,11 +21,11 @@ static class RecoveryApi
             trace_id = ctx.TraceIdentifier.Replace(':', '-')
         }, statusCode: status);
 
-        api.MapGet("/restarts", (HttpContext ctx) => Role(ctx) == Policy.Viewer
+        api.MapGet("/restarts", (HttpContext ctx) => Role(ctx) is not (Policy.Operator or Policy.Approver)
           ? Error(ctx, 403, "FORBIDDEN") : Results.Ok(db.Board()));
         api.MapGet("/restarts/{id}", (HttpContext ctx, string id) =>
         {
-            if (Role(ctx) == Policy.Viewer) return Error(ctx, 403, "FORBIDDEN");
+            if (Role(ctx) is not (Policy.Operator or Policy.Approver)) return Error(ctx, 403, "FORBIDDEN");
             var ticket = db.Get(id);
             return ticket == null ? Error(ctx, 404, "NOT_FOUND") : Results.Ok(ticket);
         });
@@ -47,7 +47,7 @@ static class RecoveryApi
                 db.Denial(actor, code);
                 return Error(ctx, status, code);
             }
-            if (actor == Policy.Viewer || req.Headers.Origin != "http://" + req.Host ||
+            if (actor is not (Policy.Operator or Policy.Approver) || req.Headers.Origin != "http://" + req.Host ||
                 req.Headers["X-CSRF-Token"] != (session ?? policy).Csrf(actor)) return Reject(403, "FORBIDDEN");
             var key = req.Headers["Idempotency-Key"].ToString();
             if (!Regex.IsMatch(key, @"\A[a-zA-Z0-9_-]{1,80}\z") || !req.HasJsonContentType()

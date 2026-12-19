@@ -109,7 +109,10 @@ def rag():
                     return self.send_error(503)
                 return super()._handle()
 
-    app = ApiApplication(load_config('config/config.yaml'))
+    config = os.environ.pop('PLATFORM_RAG_CONFIG')
+    if config not in ('config.yaml', 'config.local.yaml'):
+        raise ValueError('Unsupported managed configuration')
+    app = ApiApplication(load_config('config/'+config))
     with EquipmentRagHttpServer(('127.0.0.1', int(port)), app) as server:
         server.RequestHandlerClass = Handler
         threading.Thread(target=supervise, args=(lambda: True, server.shutdown), daemon=True).start()

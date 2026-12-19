@@ -1752,6 +1752,7 @@
                     "type": "string",
                     "enum": [
                       "portal.read",
+                      "documents.read",
                       "services.read",
                       "logs.read",
                       "restart.request",
