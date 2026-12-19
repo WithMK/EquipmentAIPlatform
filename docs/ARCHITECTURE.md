@@ -2,6 +2,8 @@
 
 [공통 아키텍처 기준](ECOSYSTEM_ARCHITECTURE.md) v0.3을 플랫폼 내부 설계에 적용한다. 아래는 목표 구조다. 기존 시스템의 실제 지원 범위와 제안 API는 [서비스 연동](SERVICE_INTEGRATION.md)에서 구분한다.
 
+포털과 Control Center의 첫 배포 범위는 [Phase 1 상세 설계](phase1/README.md)에 정리했다. 1A는 상태 조회, 1B는 승인형 복구를 담당한다.
+
 ## 사용자가 보는 구조
 
 사용자는 한 주소에서 업무를 시작한다. 포털은 공통 메뉴와 인증, 프로젝트·설비 선택을 제공한다. 운영자는 별도 권한으로 Control Center를 사용한다. 사용자의 작업은 Hermes_equip의 Agent Orchestrator(A/O)가 조율한다.
