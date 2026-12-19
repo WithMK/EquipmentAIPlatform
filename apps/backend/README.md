@@ -1,5 +1,7 @@
 # 로컬 포털 · 문서 검색과 서비스 관리
 
+**[Phase 3 · 설비 로그·알람 분석](ANALYSIS.md)** · analyst 전용 화면에서 DatasetHub 규격의 확정 파일을 읽고 알람별 원본 행과 동작 소요 시간을 확인한다. 합성 로그로 검증했으며 현장 표본 대조와 DatasetHub 자동 수집 연동은 남아 있다.
+
 **[AI Assistant · 대화 이력과 연속 질문](ASSISTANT.md)** · assistant 키로 로그인하면 포털에서 이전 대화를 열어 질문을 이어갈 수 있습니다. Hermes가 근거 검색과 ContextManager 호출을 담당합니다.
 
 **[Phase 2 · 문서 검색과 인용 답변](DOCUMENTS.md)** · 전용 reader 키로 로그인하면 최신 활성 문서를 검색하고, 답변의 인용 번호에서 개정과 원문 발췌를 확인할 수 있습니다. 기존 서비스 제어 권한과 분리됩니다.

@@ -1754,6 +1754,7 @@
                       "portal.read",
                       "documents.read",
                       "assistant.chat",
+                      "analysis.read",
                       "services.read",
                       "logs.read",
                       "restart.request",
