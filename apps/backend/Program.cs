@@ -136,11 +136,13 @@ app.Use(async (ctx, next) =>
 
 var api = app.MapGroup("/ai/api/v1");
 Documents.Map(api, policy, settings, section);
+HubAnalysis.AnalysisApi.Map(api, policy, section);
 Assistant.Map(api, policy, settings, section);
 api.MapGet("/session", (HttpContext ctx) =>
 {
     var role = (string)ctx.Items["role"]!;
     var permissions = new List<string> { "portal.read", "services.read" };
+    if (role == Policy.Analyst) permissions.Add("analysis.read");
     if (role == Policy.Assistant) permissions.Add("assistant.chat");
     if (role == Policy.Reader) permissions.Add("documents.read");
     if (role == Policy.Operator) permissions.Add("restart.request");
