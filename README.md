@@ -1,29 +1,33 @@
 # Equipment AI Platform
 
-설비 개발·양산·유지보수 지식을 통합하여 **근거 기반 질의응답, 트러블슈팅 및 승인형 업무 지원**을 제공하기 위한 사내 폐쇄망 AI 플랫폼입니다.
+설비 엔지니어가 사내 폐쇄망에서 기술 자료를 검색하고, 설비 로그를 분석하고, 결과의 근거를 확인하는 통합 플랫폼입니다.
 
-> **현재 상태:** 설계 문서만 관리. 아직 본 저장소에서 플랫폼 코드를 개발하지 않습니다.
+**현재 단계는 Phase 0(설계)입니다.** 이 저장소에는 설계 문서를 관리합니다. 아래 구성과 경로는 개발 목표이며 사내 통합 운전은 아직 검증하지 않았습니다.
 
-## 핵심 구조
-- **AI Control Center (신규):** 여러 서비스의 상태, 설정, 로그, 실행·배포를 한곳에서 통합 관리
-- **[EquipmentRAG](https://github.com/WithMK/EquipmentRAG):** 코드, 기술 문서, 회의록 및 의사결정 검색·색인
-- **[Hermes_equip](https://github.com/WithMK/Hermes_equip):** Agent Orchestrator(A/O), 작업·도구 호출·승인·산출물 관리
-- **ContextManager (C/M):** 대화 컨텍스트·요약·토큰 예산·LLM 프록시. 사내 구현과 호환되는 계약을 기준으로 재구현 검토
-- **Local LLM Runtime:** llama.cpp 기반 추론
-- **[DatasetHub](https://github.com/WithMK/DatasetHub):** 설비 로그·이미지 중앙 수집과 데이터 관리. 향후 Tool 연동
+## 한 곳에서 사용하고, 각 프로젝트는 독립적으로 운영합니다
 
-기존 서비스와 저장소는 독립적으로 유지합니다. Control Center는 **운영 관리(Control Plane)**, A/O는 **사용자 작업 조율(Execution Plane)**을 담당합니다.
+| 사용자가 하려는 일 | 담당 구성 요소 | 플랫폼의 역할 |
+|---|---|---|
+| 설비 코드와 과거 조치 이력을 근거로 질문하기 | [Hermes_equip](https://github.com/WithMK/Hermes_equip) · [EquipmentRAG](https://github.com/WithMK/EquipmentRAG) · 로컬 LLM | 포털에서 기존 업무 화면을 연결하고 인증과 접근 범위를 관리 |
+| 전일 동작 지연을 찾아 LOT별로 비교하기 | [DatasetHub](https://github.com/WithMK/DatasetHub) · 신규 Analysis Agent | 완료된 데이터만 분석하고 검증한 수치와 원본 위치를 보고서로 제공 |
+| 검사 이미지와 재검 이력 확인하기 | [EquipmentAIStudio](https://github.com/WithMK/EquipmentAIStudio) | 선택한 제품에서 분석을 요청하고 해당 검사 화면으로 복귀 |
+| 서비스 장애 원인과 영향 확인하기 | 신규 Control Center | 상태·버전·오류·최근 정상 시각을 모아 표시하고 승인된 복구 지원 |
 
-## 원칙
-1. Windows·사내 폐쇄망에서 로컬 실행을 우선합니다.
-2. 설비 제어·Safety·모션은 LLM/Agent와 철저하게 분리합니다.
-3. 소스코드·문서는 RAG, 알람·사이클 시간·검사 결과는 DB/정량 분석 Tool로 조회합니다.
-4. 초기에는 읽기 전용 분석·근거 제시를 중심으로 하며 변경 작업은 승인 기반입니다.
-5. 외부 공개 저장소에 사내 코드, 실제 로그·이미지, 내부망 주소·자격정보를 넣지 않습니다.
-6. 설계 방향과 실제 구현·검증 완료 상태를 구분합니다.
+기존 저장소와 배포 단위를 유지합니다. **신규 기능은 이 저장소의 모듈로 추가**하고 독립 테스트와 선택적 활성화를 지원합니다. [TrimSW](https://github.com/WithMK/TrimSW)의 제어·모션·안전 기능은 연결 대상에서 제외합니다.
 
-## 문서
-- [전체 아키텍처](docs/ARCHITECTURE.md)
-- [서비스 연동](docs/SERVICE_INTEGRATION.md)
-- [개발 로드맵](docs/DEVELOPMENT_ROADMAP.md)
-- [의사결정 기록](docs/DESIGN_DECISIONS.md)
+## 개발 순서
+
+1. 포털과 Control Center에서 기존 서비스의 상태를 먼저 확인합니다.
+2. Hermes의 업무 조율과 RAG 검색, ContextManager(C/M)와 로컬 추론의 연결을 검증합니다.
+3. DatasetHub 수집 개발과 병행해 합성 로그로 분석 모듈을 시험합니다. 실제 데이터 전환 후 격리 실행과 검증을 통과한 범위에서 자율 분석을 활성화합니다.
+4. Studio와 검사 맥락을 연결하고, 운영 검증 후 Vision 등 선택 기능을 확장합니다.
+
+## 설계 문서 안내
+
+- [프로젝트 간 공통 기준](docs/ECOSYSTEM_ARCHITECTURE.md)에서 데이터와 화면의 소유 범위를 확인합니다.
+- [전체 아키텍처](docs/ARCHITECTURE.md)에서 포털·서비스·내부 모듈의 배치를 확인합니다.
+- [서비스 연동](docs/SERVICE_INTEGRATION.md)에서 기존 계약과 신규 제안을 구분합니다.
+- [개발 로드맵](docs/DEVELOPMENT_ROADMAP.md)에서 단계별 산출물과 완료 조건을 확인합니다.
+- [의사결정 기록](docs/DESIGN_DECISIONS.md)에서 확정 방향과 미결정을 확인합니다.
+
+Windows 폐쇄망에서 로컬 실행을 우선합니다. 저장소에는 합성 예제만 사용하고 사내 원본 코드·생산 로그·이미지·내부 주소·인증 정보는 올리지 않습니다.
