@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   Activity,
+  BookOpen,
   ClipboardCheck,
   History,
   Box,
@@ -27,6 +28,7 @@ import { time, statusText, type Service } from '../../control-center/model'
 import { center, go, useRoute } from './navigation'
 import './style.css'
 import './live.css'
+import { Documents } from './Documents'
 import {
   Recovery,
   type Session,
@@ -118,7 +120,7 @@ function SignIn({
             Equipment AI<small>PLATFORM</small>
           </div>
         </div>
-        <h1>로컬 서비스 상태 조회</h1>
+        <h1>Equipment AI 로그인</h1>
         <p>
           조회용 <code>viewer.key</code> 또는 발급받은 역할별 키를 입력하세요.
           키는 현재 화면에서만 사용합니다.
@@ -136,7 +138,7 @@ function SignIn({
         {message && <p role="alert">{message}</p>}
         <button disabled={busy} className="primary">
           <KeyRound size={17} />
-          {busy ? '확인 중' : '상태 조회'}
+          {busy ? '확인 중' : '로그인'}
         </button>
       </form>
     </div>
@@ -148,6 +150,8 @@ function Live() {
   const [session, setSession] = useState<Session>()
   const operator = session?.user_id === 'operator'
   const approver = session?.user_id === 'approver'
+  const reader = session?.user_id === 'reader'
+  const documents = reader && path === '/documents'
   const management =
     ((operator || approver) &&
       (path === manage || path.startsWith(manage + '/'))) ||
@@ -162,19 +166,21 @@ function Live() {
   const id = path.startsWith(center + '/') ? path.slice(center.length + 1) : ''
   const home = path === '/',
     assistant = path === '/assistant'
-  const title = management
-    ? path === audit
-      ? '감사 이력'
-      : path === manage
-        ? '서비스 실행 관리'
-        : '요청 상세'
-    : home
-      ? '통합 포털'
-      : assistant
-        ? 'AI Assistant'
-        : id
-          ? '서비스 상세'
-          : '서비스 현황'
+  const title = documents
+    ? '문서 검색 및 답변'
+    : management
+      ? path === audit
+        ? '감사 이력'
+        : path === manage
+          ? '서비스 실행 관리'
+          : '요청 상세'
+      : home
+        ? '통합 포털'
+        : assistant
+          ? 'AI Assistant'
+          : id
+            ? '서비스 상세'
+            : '서비스 현황'
   function logout(expired = false) {
     setKey('')
     setSession(undefined)
@@ -185,7 +191,7 @@ function Live() {
     setDrawer(false)
   }
   useEffect(() => {
-    if (!key || management) return
+    if (!key || management || documents) return
     const ctrl = new AbortController()
     let pending = false
     async function refresh() {
@@ -252,7 +258,7 @@ function Live() {
       clearInterval(timer)
       document.removeEventListener('visibilitychange', refresh)
     }
-  }, [key, id, cycle, management])
+  }, [key, id, cycle, management, documents])
   const current = detail?.service.id === id ? detail : undefined
   const observed = id ? current?.observed_at : list?.observed_at
   useEffect(() => {
@@ -277,6 +283,7 @@ function Live() {
         expired={expired}
         login={(k, s) => {
           setSession(s)
+          if (s.user_id === 'reader' && path === '/') go('/documents', true)
           setKey(k)
         }}
       />
@@ -312,16 +319,19 @@ function Live() {
         </button>
         <div className="crumb">
           <Activity size={17} />
-          Control Center <ChevronRight size={14} />
+          {documents ? '지식 검색' : 'Control Center'}{' '}
+          <ChevronRight size={14} />
           <strong>{title}</strong>
         </div>
         <span className="live-label">
           <i />
-          {management
-            ? session.managed_services?.length
-              ? '로컬 서비스 관리'
-              : '시험 서비스 전용'
-            : '실서비스 조회'}
+          {documents
+            ? '문서 열람'
+            : management
+              ? session.managed_services?.length
+                ? '로컬 서비스 관리'
+                : '시험 서비스 전용'
+              : '실서비스 조회'}
         </span>
         <button className="user" onClick={() => logout()}>
           <LogOut size={16} />
@@ -358,6 +368,7 @@ function Live() {
         <nav>
           <h4>워크스페이스</h4>
           {nav('/', '통합 포털', LayoutDashboard)}
+          {reader && nav('/documents', '문서 검색 및 답변', BookOpen)}
           {nav('/assistant', 'AI Assistant', Sparkles)}
           <h4>Control Center</h4>
           {nav(center, '서비스 현황', Server)}
@@ -368,14 +379,32 @@ function Live() {
         <div className="bottom">
           <div>
             <ShieldCheck size={16} />
-            {operator ? '운영자' : approver ? '승인자' : '읽기 전용'}{' '}
-            <span>{operator || approver ? 'Phase 1B' : 'Phase 1A'}</span>
+            {reader
+              ? '문서 열람자'
+              : operator
+                ? '운영자'
+                : approver
+                  ? '승인자'
+                  : '읽기 전용'}{' '}
+            <span>
+              {reader
+                ? 'Phase 2'
+                : operator || approver
+                  ? 'Phase 1B'
+                  : 'Phase 1A'}
+            </span>
           </div>
         </div>
       </aside>
       <main>
         <div className="inner">
-          {management ? (
+          {documents ? (
+            <Documents
+              token={key}
+              csrf={session.csrf_token}
+              expire={() => logout(true)}
+            />
+          ) : management ? (
             <Recovery
               key={path + location.search}
               token={key}
@@ -439,7 +468,13 @@ function Live() {
                         <div key={s.id}>
                           <button
                             className="link"
-                            onClick={() => go(center + '/' + s.id)}
+                            onClick={() =>
+                              go(
+                                reader && s.id === 'rag'
+                                  ? '/documents'
+                                  : center + '/' + s.id,
+                              )
+                            }
                           >
                             {s.id === 'rag' ? '지식 검색' : 'AI Assistant'}
                             <ChevronRight size={16} />

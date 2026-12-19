@@ -1,5 +1,7 @@
 # 전체 시스템 아키텍처
 
+**[Phase 2 · 문서 검색과 인용 답변](../apps/backend/DOCUMENTS.md)** · 전용 reader 키로 로그인하면 최신 활성 문서를 검색하고, 답변의 인용 번호에서 개정과 원문 발췌를 확인할 수 있습니다. 기존 서비스 제어 권한과 분리됩니다.
+
 [공통 아키텍처 기준](ECOSYSTEM_ARCHITECTURE.md) v0.3을 플랫폼 내부 설계에 적용한다. 아래는 목표 구조다. 기존 시스템의 실제 지원 범위와 제안 API는 [서비스 연동](SERVICE_INTEGRATION.md)에서 구분한다.
 
 포털과 Control Center의 첫 배포 범위는 [Phase 1 상세 설계](phase1/README.md)에 정리했다. 1A는 상태 조회, 1B는 승인형 복구를 담당한다.
@@ -12,6 +14,7 @@
 flowchart TB
   User["설비 엔지니어"] --> Portal["포털 · 공통 인증과 라우팅"]
   Admin["운영자"] --> CC["Control Center"]
+  Portal -->|문서 검색·답변| RAG
   Portal --> AO["Hermes_equip · 작업과 승인"]
   Portal --> Studio["EquipmentAIStudio · 검사 검토"]
   Portal --> Reports["보고서 조회"]

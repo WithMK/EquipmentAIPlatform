@@ -1,5 +1,7 @@
 # 개발 로드맵
 
+**[Phase 2 · 문서 검색과 인용 답변](../apps/backend/DOCUMENTS.md)** · 전용 reader 키로 로그인하면 최신 활성 문서를 검색하고, 답변의 인용 번호에서 개정과 원문 발췌를 확인할 수 있습니다. 기존 서비스 제어 권한과 분리됩니다.
+
 **[EquipmentRAG·Hermes 실행 관리](../apps/backend/MANAGED.md)** · managed 모드는 운영자 요청과 별도 승인으로 로컬 Python 서버를 시작하거나 유휴 상태에서 재시작한다. 기본 off는 조회 전용이며 lab·windows는 시험 워커 전용이다.
 
 **Phase 1B 로컬 개발**에서 [시험 워커 실행과 승인 관리](../apps/backend/RECOVERY.md)를 구현했다. 개발 환경에서 별도 실행기, 시작·재시작, 권한 분리, 감사와 중단 후 잠금을 검증했다. Windows 서비스 계정·권한, 폐쇄망 설치, 복원 및 현장 인수 시험이 남아 있다.

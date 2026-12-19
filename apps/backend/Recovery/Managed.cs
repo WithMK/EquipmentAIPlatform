@@ -5,7 +5,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 
 // Installation paths belong to the local administrator. No command line comes from HTTP.
-sealed record Managed(string Id, string Python, string DirectoryPath, int Port, int RagPort, string Workspace, string WorkspaceId, string StateDb, string Context)
+sealed record Managed(string Id, string Python, string DirectoryPath, int Port, int RagPort, string Workspace, string WorkspaceId, string StateDb, string Context, string RagConfig = "config.yaml")
 {
     [System.Text.Json.Serialization.JsonIgnore] public string Fingerprint => ":" + Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(this)));
 
@@ -26,9 +26,10 @@ sealed record Managed(string Id, string Python, string DirectoryPath, int Port, 
             return uri.Port;
         }
         var ragRoot = PathSetting("RagRoot");
+        var ragConfig = section.GetValue("RagLocalConfig", false) ? "config.local.yaml" : "config.yaml";
         var hermesRoot = PathSetting("HermesRoot");
         if (!File.Exists(Path.Combine(ragRoot, "app", "api.py")) ||
-            !File.Exists(Path.Combine(ragRoot, "config", "config.yaml")) ||
+            !File.Exists(Path.Combine(ragRoot, "config", ragConfig)) ||
             !File.Exists(Path.Combine(hermesRoot, "src", "hermes_equipment_poc", "web_cli.py")))
             throw new InvalidOperationException("Check managed source roots and RAG configuration.");
         var context = section["ContextOrigin"];
@@ -40,7 +41,7 @@ sealed record Managed(string Id, string Python, string DirectoryPath, int Port, 
         var db = section["HermesStateDb"];
         if (db == null || !Path.IsPathFullyQualified(db) || !Directory.Exists(Path.GetDirectoryName(db)))
             throw new InvalidOperationException("Invalid Hermes state path");
-        yield return new("rag", PathSetting("RagPython", true), ragRoot, rag, rag, "", "", "", "");
+        yield return new("rag", PathSetting("RagPython", true), ragRoot, rag, rag, "", "", "", "", ragConfig);
         yield return new("hermes", PathSetting("HermesPython", true), hermesRoot, PortFor("hermes"), rag,
             PathSetting("WorkspaceRoot"), workspaceId, db, context!);
     }
@@ -68,6 +69,7 @@ sealed record Managed(string Id, string Python, string DirectoryPath, int Port, 
             RedirectStandardInput = true,
             CreateNoWindow = true
         };
+        info.Environment["PLATFORM_RAG_CONFIG"] = RagConfig;
         info.Environment["PLATFORM_INSTANCE"] = instance;
         foreach (var value in new[]{"-I",Path.Combine(AppContext.BaseDirectory,"Recovery","host.py"),Id,
             Port.ToString(),dir,RagPort.ToString(),Workspace,WorkspaceId,StateDb,Context}) info.ArgumentList.Add(value);
