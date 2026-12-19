@@ -2,6 +2,12 @@
 
 [전체 구조](ARCHITECTURE.md)와 [프로젝트 간 책임](ECOSYSTEM_ARCHITECTURE.md)을 구현하기 위한 계약 초안이다. **기존 호출**은 저장소에 명시된 인터페이스를 뜻한다. 사내 배포본의 호환성은 실제 연결 시험으로 확인한다. **제안**은 신규 개발 범위다.
 
+## Phase 1 운영 계약
+
+[상태 판정과 승인 절차](phase1/OPERATIONS.md) · [플랫폼 OpenAPI](phase1/openapi.json) · [합성 응답](phase1/services.example.json)
+
+운영 상태 조회에는 플랫폼 전용 API를 사용한다. 아래 분석 실행 계약은 후속 단계다. Hermes의 로컬 전용 UI와 RAG의 생존 검사를 다중 사용자 업무 준비의 근거로 사용하지 않는다.
+
 ## 기존 호출과 변경 범위
 
 | 연결 | 상태 | 통합 시 확인할 내용 |
