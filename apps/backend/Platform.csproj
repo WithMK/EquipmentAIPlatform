@@ -11,6 +11,7 @@
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup>
+    <Content Include="Recovery/host.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../dist-live/**" Link="portal/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <Target Name="RequirePortal" BeforeTargets="Publish" Condition="!Exists('../../dist-live/index.html')">

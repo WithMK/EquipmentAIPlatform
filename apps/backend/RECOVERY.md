@@ -1,5 +1,7 @@
 # Phase 1B · 시험 서비스 실행과 승인 관리
 
+**[EquipmentRAG·Hermes 실행 관리](MANAGED.md)** · managed 모드는 운영자 요청과 별도 승인으로 로컬 Python 서버를 시작하거나 유휴 상태에서 재시작한다. 기본 off는 조회 전용이며 lab·windows는 시험 워커 전용이다.
+
 이 모듈은 로컬 시험 워커 하나의 시작과 재시작을 검증한다. 기본값은 `RecoveryDriver=off`다. EquipmentRAG와 Hermes Web은 기존 상태 조회를 유지한다. 설비, PLC, TrimSW, 수집기, 플랫폼, 임의 Windows 서비스와 외부 명령은 제어할 수 없다. 실행기와 웹은 별도 프로세스다. Mock에는 연결하지 않는다.
 
 ## 로컬 시험 시작

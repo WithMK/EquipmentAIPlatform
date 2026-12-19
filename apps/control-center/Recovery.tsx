@@ -10,6 +10,7 @@ import { go, useRoute } from '../portal/src/navigation'
 export const manage = '/control/restarts'
 export const audit = '/control/audit'
 export type Session = {
+  managed_services?: string[]
   mode: string
   user_id: string
   csrf_token: string | null
@@ -76,7 +77,7 @@ const text: Record<string, string> = {
   COMMAND_FAILED: '서비스 명령 실패',
   FINAL_CHECK_FAILED: '실행 직전 조건 불일치',
   HEARTBEAT_GAP: '상태 확인 중단',
-  READY_TWICE: '새 워커 준비 확인 2회 통과',
+  READY_TWICE: '새 인스턴스 상태 점검 2회 통과',
   TTL: '승인 시간 초과',
   PRECONDITION_CHANGED: '실행 조건 변경',
   EXECUTOR_RESTARTED: '실행기 재시작',
@@ -173,6 +174,25 @@ export function Recovery({
   expire: () => void
 }) {
   const { path, params } = useRoute()
+  const managed = session.managed_services?.length === 2
+  const target = managed
+    ? params.get('target') === 'hermes'
+      ? 'hermes'
+      : 'rag'
+    : 'test-worker'
+  const name =
+    target === 'rag'
+      ? 'EquipmentRAG'
+      : target === 'hermes'
+        ? 'Hermes'
+        : '로컬 시험 워커'
+  function navigate(url: string) {
+    go(
+      managed
+        ? url + (url.includes('?') ? '&' : '?') + 'target=' + target
+        : url,
+    )
+  }
   const auditing = path === audit
   const filter = params.get('request_id') || ''
   const id = path.startsWith(manage + '/') ? path.slice(manage.length + 1) : ''
@@ -192,6 +212,7 @@ export function Recovery({
   ): Promise<T> {
     const res = await fetch(
       '/ai/api/v1/' +
+        (managed ? 'managed/' + target + '/' : '') +
         resource +
         (resource.includes('?') ? '&' : '?') +
         'project_id=local',
@@ -227,7 +248,7 @@ export function Recovery({
         if (auditing) {
           const query = new URLSearchParams({ limit: '25' })
           if (filter) query.set('request_id', filter)
-          query.set('service_id', 'test-worker')
+          query.set('service_id', target)
           for (const name of ['from', 'to']) {
             const value = params.get(name)
             if (value) query.set(name, new Date(value + 'Z').toISOString())
@@ -276,11 +297,11 @@ export function Recovery({
               action: choice,
               reason,
               state_revision: board?.state_revision,
-              service_id: 'test-worker',
+              service_id: target,
             },
       )
       if (signal.aborted) return
-      if (!id) go(manage + '/' + t.request_id)
+      if (!id) navigate(manage + '/' + t.request_id)
       else setTicket(t)
     } catch (err) {
       if (!signal.aborted)
@@ -297,8 +318,9 @@ export function Recovery({
   const action = board?.allowed[0]
   function nextPage(cursor: string) {
     const query = new URLSearchParams(params)
+    query.delete('target')
     query.set('cursor', cursor)
-    go(audit + '?' + query)
+    navigate(audit + '?' + query)
   }
   return (
     <section className="recovery">
@@ -315,8 +337,25 @@ export function Recovery({
           )}
         </div>
       </div>
+      {managed && !id && (
+        <div className="bar panel">
+          <h2>대상 서비스</h2>
+          <div className="actions">
+            {['rag', 'hermes'].map((t) => (
+              <button
+                key={t}
+                aria-pressed={target === t}
+                className={target === t ? 'primary' : 'link'}
+                onClick={() => go(path + '?target=' + t)}
+              >
+                {t === 'rag' ? 'EquipmentRAG' : 'Hermes'}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {(id || auditing) && (
-        <button className="link back" onClick={() => go(manage)}>
+        <button className="link back" onClick={() => navigate(manage)}>
           <ArrowLeft size={16} />
           요청 목록
         </button>
@@ -330,12 +369,12 @@ export function Recovery({
             new FormData(e.currentTarget).forEach((v, k) => {
               if (String(v).trim()) values.set(k, String(v).trim())
             })
-            go(audit + (values.size ? '?' + values : ''))
+            navigate(audit + (values.size ? '?' + values : ''))
           }}
         >
           <label>
             서비스
-            <input value="test-worker" readOnly />
+            <input value={name} readOnly />
           </label>
           <label>
             요청 번호
@@ -363,7 +402,11 @@ export function Recovery({
             />
           </label>
           <button className="primary">조회</button>
-          <button type="button" className="link" onClick={() => go(audit)}>
+          <button
+            type="button"
+            className="link"
+            onClick={() => navigate(audit)}
+          >
             초기화
           </button>
         </form>
@@ -381,7 +424,7 @@ export function Recovery({
               {filter ? '요청별 감사 이력' : '전체 감사 이력'}
             </h2>
             {(filter || params.has('cursor')) && (
-              <button className="link" onClick={() => go(audit)}>
+              <button className="link" onClick={() => navigate(audit)}>
                 전체 보기
               </button>
             )}
@@ -395,7 +438,7 @@ export function Recovery({
               {e.request_id && (
                 <button
                   className="link"
-                  onClick={() => go(manage + '/' + e.request_id)}
+                  onClick={() => navigate(manage + '/' + e.request_id)}
                 >
                   {e.request_id.slice(0, 8)} <ChevronRight size={15} />
                 </button>
@@ -420,11 +463,20 @@ export function Recovery({
             <div className="bar">
               <h2>
                 <Server size={18} />
-                로컬 시험 워커 {badge(board.state)}
+                {name}{' '}
+                {target === 'rag' && board.state === 'ready' ? (
+                  <span className="state ready">API 응답</span>
+                ) : (
+                  badge(board.state)
+                )}
               </h2>
               <span>
-                {board.driver === 'lab' ? 'Lab' : 'Windows SCM'} · 실행기{' '}
-                {board.executor_online ? '연결됨' : '미연결'} ·{' '}
+                {managed
+                  ? '로컬 관리'
+                  : board.driver === 'lab'
+                    ? 'Lab'
+                    : 'Windows SCM'}{' '}
+                · 실행기 {board.executor_online ? '연결됨' : '미연결'} ·{' '}
                 {board.state === 'unknown'
                   ? '작업 여부 미확인'
                   : board.idle
@@ -433,11 +485,15 @@ export function Recovery({
               </span>
             </div>
             <p>
-              시험 워커만 제어합니다. EquipmentRAG와 Hermes는 조회 전용입니다.
+              {managed
+                ? target === 'rag'
+                  ? '재시작 중 지식 검색과 Hermes의 검색 연동이 일시 중단됩니다. API 응답은 검색 품질을 보장하지 않습니다.'
+                  : '재시작 중 AI Assistant 연결이 일시 중단됩니다. 대기·실행 중인 작업이 있으면 재시작할 수 없습니다.'
+                : '시험 워커만 제어합니다. EquipmentRAG와 Hermes는 조회 전용입니다.'}
             </p>
             {active?.status === 'indeterminate' && (
               <div className="warning">
-                결과 불명으로 잠겼습니다. 현장에서 워커 상태와 감사 기록을
+                결과 불명으로 잠겼습니다. 현장에서 서비스 상태와 감사 기록을
                 대조하세요.
               </div>
             )}
@@ -446,7 +502,7 @@ export function Recovery({
               (active ? (
                 <button
                   className="link more"
-                  onClick={() => go(manage + '/' + active.request_id)}
+                  onClick={() => navigate(manage + '/' + active.request_id)}
                 >
                   진행 중인 요청 확인 <ChevronRight size={16} />
                 </button>
@@ -458,8 +514,9 @@ export function Recovery({
                 />
               ) : (
                 <p>
-                  정지 상태에서 시작하거나, 작업이 없고 준비에 실패했을 때
-                  재시작할 수 있습니다.
+                  {managed
+                    ? '플랫폼이 시작한 서비스만 유휴 상태에서 재시작할 수 있습니다. 실행기와 포트 점유 여부를 확인하세요.'
+                    : '정지 상태에서 시작하거나, 작업이 없고 준비에 실패했을 때 재시작할 수 있습니다.'}
                 </p>
               ))}
           </article>
@@ -474,7 +531,7 @@ export function Recovery({
                   <button
                     className="link"
                     onClick={() =>
-                      go(audit + '?request_id=' + ticket.request_id)
+                      navigate(audit + '?request_id=' + ticket.request_id)
                     }
                   >
                     <History size={16} />
@@ -491,8 +548,11 @@ export function Recovery({
                 </dd>
                 <dt>영향 범위</dt>
                 <dd>
-                  {ticket.impact.join(', ')} · {ticket.config_version} · 상태
-                  번호 {ticket.state_revision}
+                  {ticket.impact.join(', ')} ·{' '}
+                  {managed
+                    ? '설정 ' + ticket.config_version.split(':')[1]
+                    : ticket.config_version}{' '}
+                  · 상태 번호 {ticket.state_revision}
                 </dd>
                 <dt>요청 사유</dt>
                 <dd>{ticket.reason}</dd>
@@ -540,7 +600,7 @@ export function Recovery({
                 <button
                   key={t.request_id}
                   className="record"
-                  onClick={() => go(manage + '/' + t.request_id)}
+                  onClick={() => navigate(manage + '/' + t.request_id)}
                 >
                   <time>{date(t.created_at)}</time>
                   <b>{label(t.action)}</b>

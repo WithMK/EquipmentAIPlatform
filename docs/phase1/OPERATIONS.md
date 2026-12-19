@@ -1,5 +1,7 @@
 # Phase 1 운영 설계
 
+**[EquipmentRAG·Hermes 실행 관리](../../apps/backend/MANAGED.md)** · managed 모드는 운영자 요청과 별도 승인으로 로컬 Python 서버를 시작하거나 유휴 상태에서 재시작한다. 기본 off는 조회 전용이며 lab·windows는 시험 워커 전용이다.
+
 [화면과 구성](README.md) · [API](openapi.json) · [인수 시험](ACCEPTANCE.md)
 
 > 현재 [로컬 실서비스 빌드](../../apps/backend/README.md)는 두 서비스에 한정한다. 사내 운영 인증 도입 전 loopback과 조회 키를 사용하고 서버 로그·감사·변경 권한은 부여하지 않는다. 아래의 전체 운영 설계와 구분한다.

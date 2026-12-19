@@ -5,8 +5,8 @@ using Microsoft.Data.Sqlite;
 record Observation(string State, string Instance, bool Idle)
 {
     public static Observation Unknown => new("unknown", "", false);
-    public bool Allows(string action) => Idle && ((action == "start" && State == "stopped")
-        || (action == "restart" && State == "not_ready" && Instance.Length > 0));
+    public bool Allows(string action, bool managed) => Idle && ((action == "start" && State == "stopped")
+        || (action == "restart" && (State == "not_ready" || managed && State == "ready") && Instance.Length > 0));
 }
 record Sample(Observation Observation, long Revision, string Config, DateTime At)
 {
@@ -16,7 +16,7 @@ record Ticket(string RequestId, string ServiceId, string Action, long StateRevis
     string RequestedBy, string Reason, DateTime CreatedAt, DateTime ExpiresAt,
     string Status = "pending", string? DecidedBy = null, string? DecisionReason = null, string? ResultCode = null, string? Resolution = null)
 {
-    public string[] Impact => ["로컬 시험 워커"];
+    public string[] Impact => ServiceId switch { "rag" => ["EquipmentRAG 지식 검색", "Hermes 검색 연동"], "hermes" => ["Hermes AI Assistant"], _ => ["로컬 시험 워커"] };
     [JsonIgnore] public bool Active => Status is "pending" or "approved" or "executing" or "verifying" or "indeterminate";
 }
 record Audit(string EventId, DateTime At, string? RequestId, string ServiceId, string Actor, string Action, string Result, string TraceId);
@@ -29,10 +29,11 @@ sealed class Journal
     readonly string connection;
     public Journal(Policy policy)
     {
+        Directory.CreateDirectory(policy.Data);
         this.policy = policy;
         connection = new SqliteConnectionStringBuilder
         {
-            DataSource = Path.Combine(policy.Root, "recovery.db"),
+            DataSource = Path.Combine(policy.Data, "recovery.db"),
             Pooling = false,
             DefaultTimeout = 3
         }.ToString();
@@ -62,12 +63,12 @@ sealed class Journal
     {
         using var db = Open();
         using var tx = db.BeginTransaction(deferred: false);
-        var result = operation(new Unit(db, tx));
+        var result = operation(new Unit(db, tx, policy));
         tx.Commit();
         return result;
     }
 
-    sealed class Unit(SqliteConnection db, SqliteTransaction tx)
+    sealed class Unit(SqliteConnection db, SqliteTransaction tx, Policy policy)
     {
         SqliteCommand Query(string sql, object?[] args)
         {
@@ -100,7 +101,7 @@ sealed class Journal
         public Sample? Latest => Rows<Sample>("SELECT data FROM sample WHERE id=1").SingleOrDefault();
         public void Log(string? id, string actor, string action, string result)
         {
-            var entry = new Audit(Guid.NewGuid().ToString("N"), DateTime.UtcNow, id, Policy.Target, actor, action, result, Guid.NewGuid().ToString("N"));
+            var entry = new Audit(Guid.NewGuid().ToString("N"), DateTime.UtcNow, id, policy.Target, actor, action, result, Guid.NewGuid().ToString("N"));
             Run("INSERT INTO audit(ticket,data) VALUES($p0,$p1)", id, JsonSerializer.Serialize(entry));
         }
         public Ticket Save(Ticket t, string actor, string? grants = null)
@@ -124,7 +125,7 @@ sealed class Journal
         if (now >= t.ExpiresAt || now < t.CreatedAt)
             return u.Save(t with { Status = "expired", ResultCode = "TTL" }, "system");
         if (s == null || !s.Fresh(now) || s.Config != policy.Version || t.ConfigVersion != policy.Version ||
-           s.Revision != t.StateRevision || !s.Observation.Allows(t.Action) ||
+           s.Revision != t.StateRevision || !s.Observation.Allows(t.Action, policy.Service != null) ||
            u.Value("SELECT grants FROM tickets WHERE id=$p0", t.RequestId) != Grants())
             return u.Save(t with { Status = "invalidated", ResultCode = "PRECONDITION_CHANGED" }, "system");
         return t;
@@ -140,14 +141,14 @@ sealed class Journal
         var observation = ok ? s!.Observation : Observation.Unknown;
         return new
         {
-            service_id = Policy.Target,
+            service_id = policy.Target,
             driver = policy.Driver,
             state = observation.State,
             idle = observation.Idle,
             checked_at = s?.At,
             state_revision = s?.Revision ?? 0,
             executor_online = ok,
-            allowed = new[] { "start", "restart" }.Where(observation.Allows).ToArray(),
+            allowed = new[] { "start", "restart" }.Where(a => observation.Allows(a, policy.Service != null)).ToArray(),
             items = u.Rows<Ticket>("SELECT data FROM tickets ORDER BY rowid DESC LIMIT 50")
         };
     });
@@ -190,13 +191,13 @@ sealed class Journal
             var now = DateTime.UtcNow;
             if (id == null)
             {
-                if (input.ServiceId != Policy.Target || input.Action is not ("start" or "restart") || input.Decision != null)
+                if (input.ServiceId != policy.Target || input.Action is not ("start" or "restart") || input.Decision != null)
                     return Reject(422, "UNSUPPORTED_TARGET");
                 if (u.Active != null) return Reject(409, "IN_PROGRESS");
                 var s = u.Latest;
                 if (s == null || !s.Fresh(now) || s.Config != policy.Version || s.Revision != input.StateRevision
-                    || !s.Observation.Allows(input.Action)) return Reject(409, "STATE_CHANGED");
-                t = u.Save(new Ticket(Guid.NewGuid().ToString("N"), Policy.Target, input.Action, s.Revision,
+                    || !s.Observation.Allows(input.Action, policy.Service != null)) return Reject(409, "STATE_CHANGED");
+                t = u.Save(new Ticket(Guid.NewGuid().ToString("N"), policy.Target, input.Action, s.Revision,
                     policy.Version, actor, input.Reason.Trim(), now, now.AddMinutes(5)), actor, grants);
             }
             else
@@ -255,7 +256,7 @@ sealed class Journal
         if (last != null && !last.Fresh(now) && u.Active is { Status: "approved" or "pending" } stale)
             u.Save(stale with { Status = "invalidated", ResultCode = "HEARTBEAT_GAP" }, "executor");
         var t = Validate(u);
-        if (!claim || t is not { Status: "approved", ServiceId: Policy.Target, RequestedBy: Policy.Operator, DecidedBy: Policy.Approver })
+        if (!claim || t?.ServiceId != policy.Target || t is not { Status: "approved", RequestedBy: Policy.Operator, DecidedBy: Policy.Approver })
             return null;
         return u.Save(t with { Status = "executing" }, "executor");
     });

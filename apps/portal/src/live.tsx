@@ -317,7 +317,11 @@ function Live() {
         </div>
         <span className="live-label">
           <i />
-          {management ? '시험 서비스 전용' : '실서비스 조회'}
+          {management
+            ? session.managed_services?.length
+              ? '로컬 서비스 관리'
+              : '시험 서비스 전용'
+            : '실서비스 조회'}
         </span>
         <button className="user" onClick={() => logout()}>
           <LogOut size={16} />

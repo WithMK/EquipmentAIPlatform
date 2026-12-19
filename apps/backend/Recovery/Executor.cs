@@ -5,15 +5,17 @@ using System.ServiceProcess;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-// Only the bundled, non-production worker participates in this protocol.
+// Heartbeats come from the lab worker or the managed Python adapter.
 record Pulse([property: JsonRequired] string Instance, [property: JsonRequired] int ProcessId,
     [property: JsonRequired] DateTime At, [property: JsonRequired] bool Ready, [property: JsonRequired] bool Idle);
 
 static class RecoveryHost
 {
     public const string ServiceName = "EquipmentAIPlatform.TestWorker";
-    public static async Task Run(string mode, Policy policy)
+    public static async Task Run(string mode, Policy[] policies)
     {
+        var policy = policies[0];
+        if (mode == "--test-worker" && policy.Service != null) throw new InvalidOperationException();
         var worker = mode == "--test-worker";
         if (!policy.Enabled) throw new InvalidOperationException("Enable a recovery driver first.");
         if (policy.Driver == "windows" && !OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
@@ -26,8 +28,11 @@ static class RecoveryHost
         if (worker) host.Services.AddHostedService<TestWorker>();
         else
         {
-            host.Services.AddSingleton<Journal>();
-            host.Services.AddHostedService<Executor>();
+            foreach (var p in policies)
+            {
+                Directory.CreateDirectory(p.WorkerDir);
+                host.Services.AddSingleton<IHostedService>(sp => new Executor(p, new Journal(p), sp.GetRequiredService<ILogger<Executor>>()));
+            }
         }
         await host.Build().RunAsync();
     }
@@ -62,6 +67,7 @@ sealed class TestWorker(Policy policy, IHostApplicationLifetime lifetime) : Back
 sealed class Executor(Policy policy, Journal db, ILogger<Executor> log) : BackgroundService
 {
     Process? child;
+    string? managedInstance;
 
     [SupportedOSPlatform("windows")]
     static ServiceControllerStatus Status()
@@ -88,6 +94,7 @@ sealed class Executor(Policy policy, Journal db, ILogger<Executor> log) : Backgr
             else running = child is { HasExited: false };
             if (!running)
             {
+                if (policy.Service is { } m && !m.Available()) return Observation.Unknown;
                 // A leftover child (or another lab instance) owns the worker lock.
                 using var check = new FileStream(Path.Combine(policy.WorkerDir, "worker.lock"), FileMode.OpenOrCreate,
                     FileAccess.ReadWrite, FileShare.None);
@@ -97,7 +104,7 @@ sealed class Executor(Policy policy, Journal db, ILogger<Executor> log) : Backgr
                 FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             var p = JsonSerializer.Deserialize<Pulse>(file);
             if (p == null || p.At > DateTime.UtcNow || DateTime.UtcNow - p.At > TimeSpan.FromSeconds(3)
-                || !Guid.TryParseExact(p.Instance, "N", out _) || (!windows && p.ProcessId != child!.Id)) return Observation.Unknown;
+                || !Guid.TryParseExact(p.Instance, "N", out _) || (policy.Service != null ? p.Instance != managedInstance : !windows && p.ProcessId != child!.Id)) return Observation.Unknown;
             pulseAt = p.At;
             return new(p.Ready ? "ready" : "not_ready", p.Instance, p.Idle);
         }
@@ -106,7 +113,7 @@ sealed class Executor(Policy policy, Journal db, ILogger<Executor> log) : Backgr
         { return Observation.Unknown; }
     }
 
-    async Task StartOrRestart(bool restart, CancellationToken stop)
+    async Task StartOrRestart(bool restart, Observation before, CancellationToken stop)
     {
         if (policy.Driver == "windows" && OperatingSystem.IsWindows())
         {
@@ -126,6 +133,28 @@ sealed class Executor(Policy policy, Journal db, ILogger<Executor> log) : Backgr
             }
             stop.ThrowIfCancellationRequested();
             service.Start();
+            return;
+        }
+        if (policy.Service is { } m)
+        {
+            if (restart)
+            {
+                var id = Guid.NewGuid().ToString("N");
+                await child!.StandardInput.WriteLineAsync(id + " " + DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + " " + before.State);
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
+                timeout.CancelAfter(TimeSpan.FromSeconds(30));
+                while (!child.HasExited)
+                {
+                    if (File.Exists(Path.Combine(policy.WorkerDir, id + ".busy"))) throw new InvalidOperationException("Busy");
+                    await Task.Delay(100, timeout.Token);
+                }
+                if (child.ExitCode != 42) throw new InvalidOperationException("Unconfirmed shutdown");
+            }
+            stop.ThrowIfCancellationRequested();
+            if (!m.Available()) throw new InvalidOperationException("Port occupied");
+            child?.Dispose();
+            managedInstance = Guid.NewGuid().ToString("N");
+            child = m.Start(policy.WorkerDir, managedInstance);
             return;
         }
         if (policy.Driver != "lab") throw new InvalidOperationException();
@@ -179,13 +208,13 @@ sealed class Executor(Policy policy, Journal db, ILogger<Executor> log) : Backgr
         var phase = "executing";
         try
         {
-            if (Inspect() != before || !before.Allows(ticket.Action) || !db.StillAuthorized(ticket))
+            if (Inspect() != before || !before.Allows(ticket.Action, policy.Service != null) || !db.StillAuthorized(ticket))
             {
                 db.Transition(ticket.RequestId, phase, "invalidated", "FINAL_CHECK_FAILED");
                 return;
             }
             var lastPulse = DateTime.UtcNow;
-            try { await StartOrRestart(ticket.Action == "restart", stop); }
+            try { await StartOrRestart(ticket.Action == "restart", before, stop); }
             catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
             {
                 db.Transition(ticket.RequestId, phase, "failed", "COMMAND_FAILED");

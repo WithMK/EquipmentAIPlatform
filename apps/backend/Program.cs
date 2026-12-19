@@ -18,8 +18,11 @@ var root = Path.GetFullPath(section["DataDir"] ?? Path.Combine(
     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EquipmentAIPlatform"));
 Directory.CreateDirectory(root);
 var driver = section["RecoveryDriver"] ?? "off";
-if (driver is not ("off" or "windows" or "lab")) throw new InvalidOperationException("Unsupported recovery driver");
-var policy = new Policy(root, driver, section["RecoveryRevision"] ?? "1");
+if (driver is not ("off" or "windows" or "lab" or "managed")) throw new InvalidOperationException("Unsupported recovery driver");
+var revision = section["RecoveryRevision"] ?? "1";
+Policy[] policies = driver == "managed" ? Managed.Read(section, settings).Select(m => new Policy(root, driver, revision, m)).ToArray()
+    : [new Policy(root, driver, revision)];
+var policy = policies[0];
 if (args.FirstOrDefault() == "--issue")
 {
     policy.Issue(args.Length == 2 ? args[1] : "");
@@ -27,16 +30,18 @@ if (args.FirstOrDefault() == "--issue")
 }
 if (args.FirstOrDefault() is "--executor" or "--test-worker")
 {
-    await RecoveryHost.Run(args[0], policy);
+    await RecoveryHost.Run(args[0], policies);
     return;
 }
-var journal = policy.Enabled ? new Journal(policy) : null;
+var journals = policies.Where(p => p.Enabled).ToDictionary(p => p.Target, p => new Journal(p));
+var journal = journals.GetValueOrDefault(policy.Target);
 using var single = new FileStream(Path.Combine(root, "platform.lock"), FileMode.OpenOrCreate,
     FileAccess.ReadWrite, FileShare.None);
 if (args.FirstOrDefault() == "--reconcile")
 {
     using var lease = new FileStream(Path.Combine(root, "executor.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-    if (args.Length != 2 || journal == null || Console.IsInputRedirected) throw new InvalidOperationException("Interactive --reconcile <id> required");
+    if (driver == "managed") journal = args.Length == 3 ? journals.GetValueOrDefault(args[2]) : null;
+    if (args.Length != (driver == "managed" ? 3 : 2) || journal == null || Console.IsInputRedirected) throw new InvalidOperationException("Interactive --reconcile <id> required");
     Console.WriteLine("Approver key (hidden), then press Enter:");
     var secret = new StringBuilder();
     while (true)
@@ -98,7 +103,8 @@ app.Use(async (ctx, next) =>
     {
         if (HttpMethods.IsPost(request.Method) && journal != null)
         {
-            try { journal.Denial("unknown", "LOCAL_ONLY"); }
+            var rejected = request.Path.StartsWithSegments("/ai/api/v1/managed/hermes") ? journals.GetValueOrDefault("hermes") : journal;
+            try { rejected?.Denial("unknown", "LOCAL_ONLY"); }
             catch (Microsoft.Data.Sqlite.SqliteException) { /* Always reject. */ }
         }
         await Error(ctx, 403, "LOCAL_ONLY").ExecuteAsync(ctx);
@@ -138,6 +144,7 @@ api.MapGet("/session", (HttpContext ctx) =>
     return new
     {
         mode = "live",
+        managed_services = policies.Where(p => p.Service != null).Select(p => p.Target),
         user_id = role,
         csrf_token = policy.Csrf(role),
         projects = new[] { new { id = "local", name = "로컬 AI 서버", permissions } }
@@ -176,7 +183,11 @@ api.MapGet("/work", (Store store) => new
     })
 });
 api.MapGet("/services/{id}/logs", (HttpContext ctx) => Error(ctx, 403, "FORBIDDEN"));
-if (journal != null) RecoveryApi.Map(api, policy, journal);
+if (driver == "managed")
+{
+    foreach (var p in policies) RecoveryApi.Map(api.MapGroup("/managed/" + p.Target), p, journals[p.Target], policy);
+}
+else if (journal != null) RecoveryApi.Map(api, policy, journal);
 else api.MapGet("/audit", (HttpContext ctx) => Error(ctx, 403, "FORBIDDEN"));
 app.MapFallback("/ai/api/{**rest}", (HttpContext ctx) => Error(ctx, 404, "NOT_FOUND"));
 

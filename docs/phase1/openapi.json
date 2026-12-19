@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Equipment AI Platform · Phase 1",
-    "version": "0.2.0",
-    "description": "로컬 1B는 별도 역할 키와 고정 시험 워커를 사용한다. 기본 off 모드와 Mock에서는 실행 API를 등록하지 않는다. 통합 인증은 설계 단계다."
+    "version": "0.3.0",
+    "description": "기본 off와 Mock에서는 실행 API가 없다. lab/windows는 시험 워커, managed는 로컬 EquipmentRAG 및 Hermes만 지원한다. 경로의 대상과 요청 본문의 service_id가 일치해야 한다."
   },
   "servers": [
     {
@@ -1039,6 +1039,650 @@
           }
         ]
       }
+    },
+    "/managed/{target}/audit": {
+      "get": {
+        "operationId": "managedListaudit",
+        "summary": "운영 감사 이력",
+        "description": "audit.read. 시간 범위는 from 포함 to 제외 · managed 전용. 다른 대상의 요청 ID는 사용할 수 없다.",
+        "parameters": [
+          {
+            "name": "target",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "rag",
+                "hermes"
+              ]
+            }
+          },
+          {
+            "name": "project_id",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+            },
+            "in": "query",
+            "required": true
+          },
+          {
+            "name": "cursor",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "in": "query",
+            "required": false
+          },
+          {
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            },
+            "in": "query",
+            "required": false
+          },
+          {
+            "name": "service_id",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+            },
+            "in": "query",
+            "required": false
+          },
+          {
+            "name": "request_id",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+            },
+            "in": "query",
+            "required": false
+          },
+          {
+            "name": "from",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "in": "query",
+            "required": false
+          },
+          {
+            "name": "to",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "in": "query",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "조회 성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Audit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "재인증 필요",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "미등록 또는 범위 밖",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "입력 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "플랫폼 사용 불가",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "localRole": []
+          }
+        ]
+      }
+    },
+    "/managed/{target}/restarts": {
+      "post": {
+        "operationId": "managedRequestrestart",
+        "summary": "1B 시작 또는 재시작 요청",
+        "description": "restart.request + services.read · managed 전용. 다른 대상의 요청 ID는 사용할 수 없다.",
+        "parameters": [
+          {
+            "name": "target",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "rag",
+                "hermes"
+              ]
+            }
+          },
+          {
+            "name": "project_id",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+            },
+            "in": "query",
+            "required": true
+          },
+          {
+            "name": "X-CSRF-Token",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "in": "header",
+            "required": true
+          },
+          {
+            "name": "Idempotency-Key",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+            },
+            "in": "header",
+            "required": true
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "접수 후 상태 조회",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Restart"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "재인증 필요",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "미등록 또는 범위 밖",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "상태 또는 요청 키 충돌",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "입력 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "플랫폼 사용 불가",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Request"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "localRole": []
+          }
+        ]
+      },
+      "get": {
+        "operationId": "managedGetrecoveryboard",
+        "summary": "시험 워커 상태와 최근 요청 50건",
+        "description": "services.read 및 restart.request 또는 restart.decide · managed 전용. 다른 대상의 요청 ID는 사용할 수 없다.",
+        "parameters": [
+          {
+            "name": "target",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "rag",
+                "hermes"
+              ]
+            }
+          },
+          {
+            "name": "project_id",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+            },
+            "in": "query",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "조회 성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Board"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "재인증 필요",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "미등록 또는 범위 밖",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "입력 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "플랫폼 사용 불가",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "localRole": []
+          }
+        ]
+      }
+    },
+    "/managed/{target}/restarts/{request_id}": {
+      "get": {
+        "operationId": "managedGetrestart",
+        "summary": "1B 재시작 상태 조회",
+        "description": "services.read 및 요청 당사자 또는 restart.decide 권한 · managed 전용. 다른 대상의 요청 ID는 사용할 수 없다.",
+        "parameters": [
+          {
+            "name": "target",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "rag",
+                "hermes"
+              ]
+            }
+          },
+          {
+            "name": "project_id",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+            },
+            "in": "query",
+            "required": true
+          },
+          {
+            "name": "request_id",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+            },
+            "in": "path",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "조회 성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Restart"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "재인증 필요",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "미등록 또는 범위 밖",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "입력 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "플랫폼 사용 불가",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "localRole": []
+          }
+        ]
+      }
+    },
+    "/managed/{target}/restarts/{request_id}/decision": {
+      "post": {
+        "operationId": "managedDeciderestart",
+        "summary": "1B 승인 또는 반려",
+        "description": "restart.decide + services.read. 자기 승인 불가 · managed 전용. 다른 대상의 요청 ID는 사용할 수 없다.",
+        "parameters": [
+          {
+            "name": "target",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "rag",
+                "hermes"
+              ]
+            }
+          },
+          {
+            "name": "project_id",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+            },
+            "in": "query",
+            "required": true
+          },
+          {
+            "name": "request_id",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+            },
+            "in": "path",
+            "required": true
+          },
+          {
+            "name": "X-CSRF-Token",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "in": "header",
+            "required": true
+          },
+          {
+            "name": "Idempotency-Key",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+            },
+            "in": "header",
+            "required": true
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "접수 후 상태 조회",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Restart"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "재인증 필요",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "미등록 또는 범위 밖",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "상태 또는 요청 키 충돌",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "입력 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "플랫폼 사용 불가",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Decision"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "localRole": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -1125,6 +1769,16 @@
               "null"
             ],
             "minLength": 1
+          },
+          "managed_services": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "rag",
+                "hermes"
+              ]
+            }
           }
         }
       },
@@ -1445,7 +2099,11 @@
         "properties": {
           "service_id": {
             "type": "string",
-            "const": "test-worker"
+            "enum": [
+              "test-worker",
+              "rag",
+              "hermes"
+            ]
           },
           "state_revision": {
             "type": "integer",
@@ -1515,7 +2173,11 @@
           },
           "service_id": {
             "type": "string",
-            "const": "test-worker"
+            "enum": [
+              "test-worker",
+              "rag",
+              "hermes"
+            ]
           },
           "state_revision": {
             "type": "integer",
@@ -1724,13 +2386,18 @@
         "properties": {
           "service_id": {
             "type": "string",
-            "const": "test-worker"
+            "enum": [
+              "test-worker",
+              "rag",
+              "hermes"
+            ]
           },
           "driver": {
             "type": "string",
             "enum": [
               "lab",
-              "windows"
+              "windows",
+              "managed"
             ]
           },
           "state": {

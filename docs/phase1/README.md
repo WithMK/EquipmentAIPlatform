@@ -1,5 +1,7 @@
 # Phase 1 상세 설계 · 통합 포털과 Control Center
 
+**[EquipmentRAG·Hermes 실행 관리](../../apps/backend/MANAGED.md)** · managed 모드는 운영자 요청과 별도 승인으로 로컬 Python 서버를 시작하거나 유휴 상태에서 재시작한다. 기본 off는 조회 전용이며 lab·windows는 시험 워커 전용이다.
+
 **설계안 v0.1 · 2026-12-19** · [전체 구조](../ARCHITECTURE.md) · [개발 순서](../DEVELOPMENT_ROADMAP.md)
 
 첫 화면에서 엔지니어는 **지금 어떤 업무를 시작할 수 있는지**, 운영자는 **어느 서비스의 어떤 점검이 실패했는지** 확인한다. 상태 점검에 모델 추론이나 생산 데이터가 필요하지 않게 설계한다. [Phase 1A Mock 화면](../../apps/portal/README.md)으로 동선을 확인할 수 있다. [로컬 조회 백엔드](../../apps/backend/README.md)는 RAG와 Hermes의 실제 상태 API를 읽는다. 현장 검증은 진행 전이다.
