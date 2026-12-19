@@ -136,8 +136,8 @@ app.Use(async (ctx, next) =>
 
 var api = app.MapGroup("/ai/api/v1");
 Documents.Map(api, policy, settings, section);
-HubAnalysis.AnalysisApi.Map(api, policy, section);
-Assistant.Map(api, policy, settings, section);
+var review = Assistant.Map(api, policy, settings, section);
+HubAnalysis.AnalysisApi.Map(api, policy, section, review);
 api.MapGet("/session", (HttpContext ctx) =>
 {
     var role = (string)ctx.Items["role"]!;

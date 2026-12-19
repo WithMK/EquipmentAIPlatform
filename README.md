@@ -1,5 +1,7 @@
 # Equipment AI Platform
 
+**[Phase 3C · AI Assistant 설비 분석](apps/backend/QUESTIONS.md)** · analyst 키로 알람 순위, 직전 로그와 동작 시간 추이를 질문한다. DatasetHub 집계와 선택적 Hermes 문서 인용을 구분해 표시한다.
+
 **[Phase 3B · DatasetHub 자동 수집](apps/backend/COLLECTION.md)** · 수집기가 날짜별 마감 자료를 읽고 전일·미완료분을 재점검한다. 포털에서 PC별 실패와 확정 개정을 확인한다.
 
 **[Phase 3A · 설비 로그·알람 분석](apps/backend/ANALYSIS.md)** · analyst 전용 화면에서 DatasetHub 규격의 확정 파일을 읽고 알람별 원본 행과 동작 소요 시간을 확인한다. 합성 로그로 검증했으며 현장 표본과 마감 방식의 대조는 남아 있다.

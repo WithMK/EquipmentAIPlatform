@@ -1,0 +1,127 @@
+.qa {
+  max-width: 1000px;
+  margin: auto;
+}
+.qa-compose form input {
+  flex: 1;
+  min-width: 150px;
+  font-size: 14px;
+  padding: 0 14px;
+}
+.qa-compose form {
+  padding-top: 0;
+  border: 0;
+}
+.qa .qa-compose label {
+  display: flex;
+  align-items: center;
+}
+.qa .qa-compose label input {
+  width: 16px;
+  height: 18px;
+}
+.qa-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 14px 0 4px;
+}
+.qa-chips button {
+  padding: 7px 11px;
+  border-radius: 20px;
+  background: #f1f5fd;
+  color: #244d89;
+  font-size: 12px;
+}
+.qa-chips button:hover {
+  background: #e3edff;
+}
+.qa-question {
+  background: #245fe2;
+  color: white;
+  padding: 12px 18px;
+  border-radius: 16px 16px 2px 16px;
+  margin: 4px 0 14px auto;
+  width: fit-content;
+  max-width: 94%;
+  font-weight: 550;
+}
+.qa-turn small {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.qa-turn h2 {
+  font-size: 19px;
+  margin: 10px 0;
+}
+.qa-meta {
+  color: #546988;
+  font-size: 13px;
+}
+.qa-bars {
+  margin: 18px 0;
+  display: grid;
+  gap: 10px;
+}
+.qa-bars > div {
+  display: grid;
+  grid-template-columns: minmax(64px, 14%) 1fr 64px;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+}
+.qa-bars b:last-child {
+  text-align: right;
+}
+.qa-bars span,
+.qa-bars i {
+  display: block;
+  border-radius: 8px;
+  background: #eff3fa;
+  height: 9px;
+}
+.qa-bars i {
+  background: #4578e6;
+}
+.qa-turn details {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.qa-turn summary {
+  color: #294b85;
+  font-size: 13px;
+  font-weight: 600;
+}
+.qa-context {
+  max-height: 240px;
+  overflow: auto;
+  margin-bottom: 10px;
+}
+.qa-context > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.4fr 2fr;
+  gap: 6px;
+  padding: 6px;
+}
+.qa-advice {
+  background: #f3f7fe;
+  border-radius: 9px;
+  padding: 12px;
+  white-space: pre-wrap;
+  line-height: 1.65;
+}
+.qa-advice h3 {
+  margin-top: 0;
+}
+.qa-turn .table-wrap {
+  margin-top: 16px;
+}
+@media (max-width: 620px) {
+  .qa-context > div {
+    grid-template-columns: 1fr 1fr;
+  }
+  .qa-compose form input {
+    flex-basis: 100%;
+  }
+}

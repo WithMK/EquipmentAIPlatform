@@ -3,10 +3,11 @@ namespace HubAnalysis;
 
 static class AnalysisApi
 {
-    public static void Map(RouteGroupBuilder api, Policy policy, IConfiguration settings)
+    public static void Map(RouteGroupBuilder api, Policy policy, IConfiguration settings, Func<string, Task<object>> review)
     {
         var gate = new SemaphoreSlim(1);
-        async Task<IResult> Handle(HttpContext ctx)
+        var enabled = settings.GetValue("AnalysisHermes", false);
+        async Task<IResult> Handle(HttpContext ctx, bool ask = false)
         {
             var req = ctx.Request;
             IResult Fail(int status, string code) => Results.Json(new { code, message = code, trace_id = ctx.TraceIdentifier.Replace(':', '-') }, statusCode: status);
@@ -16,16 +17,29 @@ static class AnalysisApi
             if (post && (!req.HasJsonContentType() || req.ContentLength is null or < 1 or > 8192)) return Fail(400, "INVALID_REQUEST");
             var stop = ctx.RequestAborted;
             Query? q = null;
+            Ask? input = null;
             if (post)
             {
-                try { q = await req.ReadFromJsonAsync<Query>(SnapshotReader.Json, stop); }
+                try { if (ask) input = await req.ReadFromJsonAsync<Ask>(SnapshotReader.Json, stop); else q = await req.ReadFromJsonAsync<Query>(SnapshotReader.Json, stop); }
                 catch (Exception e) when (e is JsonException or InvalidOperationException or IOException) { return Fail(400, "INVALID_REQUEST"); }
-                if (q == null) return Fail(400, "INVALID_REQUEST");
+                if (q == null && input == null) return Fail(400, "INVALID_REQUEST");
             }
             if (!await gate.WaitAsync(TimeSpan.FromSeconds(3), stop)) return Fail(503, "BUSY");
+            bool held = true;
             try
             {
                 var catalog = SnapshotReader.Catalog(settings);
+                if (input != null)
+                {
+                    var response = Questions.Run(input, catalog, stop);
+                    var progress = Collection.Read(settings);
+                    var pending = progress != null && (!progress.Available || progress.Items.Any(x => x.Machine == input.Machine && x.State != "OK"));
+                    gate.Release(); held = false;
+                    object? advice = null;
+                    if (input.Review) advice = !enabled ? new { status = "DISABLED" } : response.ReviewCode == null ? new { status = "NEED_CODE" } : await review(response.ReviewCode);
+                    if (policy.Identify(req.Headers.Authorization.ToString()) != Policy.Analyst) return Fail(401, "LOGIN_REQUIRED");
+                    return Results.Ok(new { response.Result, advice, pending });
+                }
                 var page = 0;
                 if (!post && req.Query.ContainsKey("page") && (!int.TryParse(req.Query["page"], out page) || page is < 0 or > 25)) return Fail(400, "INVALID_FILTER");
                 var list = post ? [] : catalog.OrderByDescending(x => x.Info.Start, StringComparer.Ordinal)
@@ -33,6 +47,8 @@ static class AnalysisApi
                 if (q == null) return Results.Ok(new
                 {
                     collection = Collection.Read(settings),
+                    machines = list.Select(x => x.Info.Machine).Distinct().Order(),
+                    hermes = enabled,
                     total = list.Length,
                     items = list.Skip(page * 200).Take(200).Select(x =>
                     {
@@ -67,9 +83,10 @@ static class AnalysisApi
             {
                 return Fail(422, "INVALID_EXPORT");
             }
-            finally { gate.Release(); }
+            finally { if (held) gate.Release(); }
         }
-        api.MapGet("/analysis/snapshots", (Func<HttpContext, Task<IResult>>)Handle);
-        api.MapPost("/analysis/report", (Func<HttpContext, Task<IResult>>)Handle);
+        api.MapPost("/analysis/ask", (Func<HttpContext, Task<IResult>>)(ctx => Handle(ctx, true)));
+        api.MapGet("/analysis/snapshots", (Func<HttpContext, Task<IResult>>)(ctx => Handle(ctx)));
+        api.MapPost("/analysis/report", (Func<HttpContext, Task<IResult>>)(ctx => Handle(ctx)));
     }
 }

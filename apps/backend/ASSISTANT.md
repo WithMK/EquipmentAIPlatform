@@ -1,5 +1,7 @@
 # AI Assistant · Hermes와 ContextManager
 
+**[Phase 3C · AI Assistant 설비 분석](QUESTIONS.md)** · analyst 키로 알람 순위, 직전 로그와 동작 시간 추이를 질문한다. DatasetHub 집계와 선택적 Hermes 문서 인용을 구분해 표시한다.
+
 포털의 **AI Assistant**에서 대화를 저장하고 이전 답변에 이어 질문할 수 있다. 플랫폼은 현재 대화의 최근 문답을 Hermes Web에 보낸다. Hermes가 질문에 따라 EquipmentRAG에서 근거를 검색하고 ContextManager를 통해 로컬 모델을 호출한다. 별도 문서 검색 화면은 기존 reader 키와 EquipmentRAG 직접 호출을 유지한다.
 
 ## 실행 준비

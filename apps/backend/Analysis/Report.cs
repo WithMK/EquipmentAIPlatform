@@ -6,7 +6,8 @@ sealed record Query(string Snapshot, string? From = null, string? To = null, str
 
 static class Report
 {
-    static object[] Durations(IEnumerable<LogRow> rows, Func<LogRow, bool> included, DateTime? split, List<Issue> issues)
+    internal record Timing(string Pc, string Recipe, string Scope, string Operation, int Count, double? Median, long? P95, int PriorCount, double? Baseline, long? PriorP95, double? Change);
+    internal static Timing[] Durations(IEnumerable<LogRow> rows, Func<LogRow, bool> included, DateTime? split, List<Issue> issues)
     {
         var pairs = new List<(LogRow Row, long Ms)>();
         var operations = rows.Where(r => r.Phase != "Event");
@@ -40,21 +41,9 @@ static class Report
             var current = g.Where(p => split == null || p.Row.At >= split).Select(p => p.Ms).Order().ToArray();
             var baseline = Median(prior);
             var median = Median(current);
-            return new
-            {
-                g.Key.Pc,
-                g.Key.Recipe,
-                g.Key.Scope,
-                g.Key.Operation,
-                count = current.Length,
-                median,
-                p95 = P95(current),
-                prior_count = prior.Length,
-                baseline,
-                prior_p95 = P95(prior),
-                change = baseline > 0 ? (median - baseline) * 100 / baseline : null
-            };
-        }).OrderByDescending(g => g.count + g.prior_count).ToArray();
+            return new Timing(g.Key.Pc, g.Key.Recipe, g.Key.Scope, g.Key.Operation, current.Length, median, P95(current),
+                prior.Length, baseline, P95(prior), baseline > 0 ? (median - baseline) * 100 / baseline : null);
+        }).OrderByDescending(g => g.Count + g.PriorCount).ToArray();
     }
 
     public static object Build(Export export, Query q, CancellationToken stop)

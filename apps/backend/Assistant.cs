@@ -83,7 +83,7 @@ static class Assistant
         }
     }
 
-    public static void Map(RouteGroupBuilder api, Policy policy, Settings settings, IConfiguration section)
+    public static Func<string, Task<object>> Map(RouteGroupBuilder api, Policy policy, Settings settings, IConfiguration section)
     {
         var url = new Uri(settings.Targets.Single(t => t.Id == "hermes").Endpoint, "/v1/chat/completions");
         var model = section["AssistantModel"]?.Trim();
@@ -134,58 +134,14 @@ static class Assistant
                     return Results.Ok(new { deleted = true });
                 }
                 if (chat.Version >= 100) return Fail(409, "FULL");
-                if (secret == null || secret.Length < 16 || secret.Any(c => c < '!' || c > '~') || timeout is < 1 or > 600 ||
-                    !Regex.IsMatch(model, @"\Aao/(equipment|document)/[\w-]+(/project/[\w-]+)?\z"))
-                    return Fail(503, "SETUP");
+                if (!Configured()) return Fail(503, "SETUP");
                 var question = input.Question!.Trim();
                 var (bytes, count) = Prompt(chat, model, question);
                 var turn = new Turn(question, DateTime.UtcNow, "sending", ContextPairs: count);
                 chat.Turns.Add(turn);
                 history.Value.Save(owner, chat);
                 // A disconnected browser can reopen the pending turn. Never replay it.
-                using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(timeout));
-                try
-                {
-                    using var message = new HttpRequestMessage(HttpMethod.Post, url) { Content = new ByteArrayContent(bytes) };
-                    message.Content.Headers.ContentType = new("application/json");
-                    message.Headers.Add("Authorization", "Bearer " + secret);
-                    using var response = await http.SendAsync(message, limit.Token);
-                    if (!response.IsSuccessStatusCode)
-                    {
-                        string? taskId = null;
-                        try
-                        {
-                            using var failure = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(limit.Token));
-                            if (failure.RootElement.ValueKind == JsonValueKind.Object &&
-                                failure.RootElement.TryGetProperty("task_id", out var value) && value.ValueKind == JsonValueKind.String &&
-                                Regex.IsMatch(value.GetString()!, @"\Aweb-[a-f0-9]{32}\z")) taskId = value.GetString();
-                        }
-                        catch (JsonException) { /* Never expose upstream errors. */ }
-                        turn = turn with
-                        {
-                            TaskId = taskId,
-                            Status = (int)response.StatusCode switch
-                            {
-                                401 or 403 or 404 => "SETUP",
-                                429 => "QUEUE_FULL",
-                                504 => "TIMEOUT",
-                                _ => "UPSTREAM"
-                            }
-                        };
-                    }
-                    else
-                    {
-                        using var doc = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(limit.Token),
-                            new JsonDocumentOptions { AllowDuplicateProperties = false });
-                        turn = Parse(doc.RootElement, turn, model);
-                    }
-                }
-                catch (OperationCanceledException) { turn = turn with { Status = "TIMEOUT" }; }
-                catch (HttpRequestException) { turn = turn with { Status = "UNAVAILABLE" }; }
-                catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException or IndexOutOfRangeException)
-                {
-                    turn = turn with { Status = "INVALID_RESPONSE" };
-                }
+                turn = await Send(bytes, turn);
                 chat.Turns[^1] = turn;
                 history.Value.Save(owner, chat);
                 if (policy.Identify(req.Headers.Authorization.ToString()) != Policy.Assistant) return Fail(401, "LOGIN_REQUIRED");
@@ -195,6 +151,71 @@ static class Assistant
         }
         chats.MapPost("/{id}/turns", (HttpContext ctx, string id) => Change(ctx, id, false));
         chats.MapPost("/{id}/delete", (HttpContext ctx, string id) => Change(ctx, id, true));
+        // Analysis sends only a server-validated alarm code, never a user prompt or raw log.
+        return async code =>
+        {
+            if (!Configured()) return new { status = "SETUP" };
+            if (!await gate.WaitAsync(0)) return new { status = "BUSY" };
+            try
+            {
+                var question = $"설비 알람 {code} 관련 코드와 점검 문서를 검색해 근거를 인용하세요. 로그 원인을 단정하거나 설비 조작을 지시하지 마세요.";
+                var (bytes, _) = Prompt(new Chat("", []), model, question);
+                var reply = await Send(bytes, new Turn(question, DateTime.UtcNow, "sending"));
+                if (reply.Status != "ok" || reply.Evidence is not { Length: > 0 }) return new { status = reply.Status == "ok" ? "empty" : reply.Status };
+                return new { reply.Status, reply.Answer, reply.Evidence, reply.TaskId };
+            }
+            finally { gate.Release(); }
+        };
+
+        bool Configured() => !(secret == null || secret.Length < 16 || secret.Any(c => c < '!' || c > '~') || timeout is < 1 or > 600 ||
+                    !Regex.IsMatch(model, @"\Aao/(equipment|document)/[\w-]+(/project/[\w-]+)?\z"));
+        async Task<Turn> Send(byte[] bytes, Turn turn)
+        {
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(timeout));
+            try
+            {
+                using var message = new HttpRequestMessage(HttpMethod.Post, url) { Content = new ByteArrayContent(bytes) };
+                message.Content.Headers.ContentType = new("application/json");
+                message.Headers.Add("Authorization", "Bearer " + secret);
+                using var response = await http.SendAsync(message, limit.Token);
+                if (!response.IsSuccessStatusCode)
+                {
+                    string? taskId = null;
+                    try
+                    {
+                        using var failure = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(limit.Token));
+                        if (failure.RootElement.ValueKind == JsonValueKind.Object &&
+                            failure.RootElement.TryGetProperty("task_id", out var value) && value.ValueKind == JsonValueKind.String &&
+                            Regex.IsMatch(value.GetString()!, @"\Aweb-[a-f0-9]{32}\z")) taskId = value.GetString();
+                    }
+                    catch (JsonException) { /* Never expose upstream errors. */ }
+                    turn = turn with
+                    {
+                        TaskId = taskId,
+                        Status = (int)response.StatusCode switch
+                        {
+                            401 or 403 or 404 => "SETUP",
+                            429 => "QUEUE_FULL",
+                            504 => "TIMEOUT",
+                            _ => "UPSTREAM"
+                        }
+                    };
+                }
+                else
+                {
+                    using var doc = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(limit.Token),
+                        new JsonDocumentOptions { AllowDuplicateProperties = false });
+                    turn = Parse(doc.RootElement, turn, model);
+                }
+            }
+            catch (OperationCanceledException) { turn = turn with { Status = "TIMEOUT" }; }
+            catch (HttpRequestException) { turn = turn with { Status = "UNAVAILABLE" }; }
+            catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException or IndexOutOfRangeException)
+            {
+                turn = turn with { Status = "INVALID_RESPONSE" };
+            }
+            return turn;
+        }
     }
 
     // Hermes accepts 40 history messages, 30k history characters and 64 KiB per HTTP request.
