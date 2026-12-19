@@ -1,21 +1,23 @@
 using System.Security.Cryptography;
 using System.Text;
 
-sealed class Policy(string root, string driver, string configVersion)
+sealed class Policy(string root, string driver, string configVersion, Managed? managed = null)
 {
-    public const string Target = "test-worker";
+    public Managed? Service => managed;
+    public string Target => managed?.Id ?? "test-worker";
+    public string Data => managed == null ? root : Path.Combine(root, Target);
     public const string Operator = "operator", Approver = "approver", Viewer = "local-viewer";
     public string Root => root;
-    public string WorkerDir => Path.Combine(root, "worker");
+    public string WorkerDir => Path.Combine(Data, "worker");
     public string Driver => driver;
-    public bool Enabled => driver is "lab" or "windows";
-    public string Version => $"{driver}:{configVersion}";
+    public bool Enabled => managed != null || driver is "lab" or "windows";
+    public string Version => $"{driver}:{configVersion}" + managed?.Fingerprint;
     readonly Dictionary<string, string> csrf = new() { [Operator] = NewKey(), [Approver] = NewKey() };
     public string? Csrf(string role) => csrf.GetValueOrDefault(role);
     public static string NewKey() => Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
     static string Hash(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 
-    string RolePath(string role) => Path.Combine(root, role + ".sha256");
+    string RolePath(string role) => Path.Combine(root, (managed == null ? "" : "managed-") + role + ".sha256");
     public void Issue(string role)
     {
         if (role is not (Operator or Approver)) throw new ArgumentException("Use operator or approver");

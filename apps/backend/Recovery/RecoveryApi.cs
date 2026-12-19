@@ -11,7 +11,7 @@ static class RecoveryApi
         AllowDuplicateProperties = false
     };
 
-    public static void Map(RouteGroupBuilder api, Policy policy, Journal db)
+    public static void Map(RouteGroupBuilder api, Policy policy, Journal db, Policy? session = null)
     {
         static string Role(HttpContext ctx) => (string)ctx.Items["role"]!;
         static IResult Error(HttpContext ctx, int status, string code) => Results.Json(new
@@ -32,7 +32,7 @@ static class RecoveryApi
         api.MapGet("/audit", (HttpContext ctx, string? request_id, string? service_id, long? cursor, int? limit, DateTime? from, DateTime? to) =>
         {
             if (Role(ctx) != Policy.Approver) return Error(ctx, 403, "FORBIDDEN");
-            if (service_id is not (null or Policy.Target) || limit is < 1 or > 200 || cursor is <= 0 || from >= to)
+            if (service_id != null && service_id != policy.Target || limit is < 1 or > 200 || cursor is <= 0 || from >= to)
                 return Error(ctx, 422, "INVALID_FILTER");
             return Results.Ok(db.Events(request_id, cursor ?? long.MaxValue, limit ?? 50,
                 from?.ToUniversalTime() ?? DateTime.UnixEpoch, to?.ToUniversalTime() ?? DateTime.UnixEpoch.AddYears(500)));
@@ -48,7 +48,7 @@ static class RecoveryApi
                 return Error(ctx, status, code);
             }
             if (actor == Policy.Viewer || req.Headers.Origin != "http://" + req.Host ||
-                req.Headers["X-CSRF-Token"] != policy.Csrf(actor)) return Reject(403, "FORBIDDEN");
+                req.Headers["X-CSRF-Token"] != (session ?? policy).Csrf(actor)) return Reject(403, "FORBIDDEN");
             var key = req.Headers["Idempotency-Key"].ToString();
             if (!Regex.IsMatch(key, @"\A[a-zA-Z0-9_-]{1,80}\z") || !req.HasJsonContentType()
               || req.ContentLength is null or > 4096 or < 2 || (id != null && !Guid.TryParseExact(id, "N", out _)))

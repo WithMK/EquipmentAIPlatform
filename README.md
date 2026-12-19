@@ -1,5 +1,7 @@
 # Equipment AI Platform
 
+**[EquipmentRAG·Hermes 실행 관리](apps/backend/MANAGED.md)** · managed 모드는 운영자 요청과 별도 승인으로 로컬 Python 서버를 시작하거나 유휴 상태에서 재시작한다. 기본 off는 조회 전용이며 lab·windows는 시험 워커 전용이다.
+
 설비 엔지니어가 사내 폐쇄망에서 기술 자료를 검색하고, 설비 로그를 분석하고, 결과의 근거를 확인하는 통합 플랫폼입니다.
 
 **Phase 1A 실서비스 상태 조회**를 지원합니다. [백엔드 실행 안내](apps/backend/README.md)에 따라 EquipmentRAG와 Hermes Web의 상태를 로컬에서 확인합니다. Windows 통합 인증과 설비 연결은 아직 제공하지 않습니다.
