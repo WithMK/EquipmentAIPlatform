@@ -5,9 +5,10 @@ namespace HubAnalysis;
 
 // Read only the collector's public progress file. Never expose storage locations or the journal.
 sealed record Progress(string Machine, string Day, string Pc, string State, string CheckedAt, int Attempts);
+sealed record CollectorStatus(bool Available, Progress[] Items);
 static class Collection
 {
-    public static object? Read(IConfiguration settings)
+    public static CollectorStatus? Read(IConfiguration settings)
     {
         var path = Path.Combine(settings["HubRoot"]!, "collector.json");
         if (!File.Exists(path)) return null;
@@ -22,16 +23,12 @@ static class Collection
                 !Regex.IsMatch(x.Pc, @"\A[A-Za-z0-9_-]{0,80}\z") ||
                 !Regex.IsMatch(x.State, @"\A[A-Z_]{1,40}\z") ||
                 !SnapshotReader.ParseTime(x.CheckedAt, out _) || x.Attempts < 1)) throw new JsonException();
-            return new
-            {
-                available = true,
-                items = rows.Where(x => allowed.Contains(x.Machine))
-                .OrderBy(x => x.State == "OK").ThenByDescending(x => x.Day, StringComparer.Ordinal).ToArray()
-            };
+            return new(true, rows.Where(x => allowed.Contains(x.Machine))
+                .OrderBy(x => x.State == "OK").ThenByDescending(x => x.Day, StringComparer.Ordinal).ToArray());
         }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
         {
-            return new { available = false, items = Array.Empty<Progress>() };
+            return new(false, []);
         }
     }
 }

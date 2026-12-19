@@ -28,6 +28,7 @@ import { time, statusText, type Service } from '../../control-center/model'
 import { center, go, useRoute } from './navigation'
 import './style.css'
 import './live.css'
+import { LogAssistant } from './LogAssistant'
 import { Analysis } from './Analysis'
 import { Assistant } from './Assistant'
 import { Documents } from './Documents'
@@ -155,7 +156,7 @@ function Live() {
   const analyst = session?.user_id === 'analyst'
   const analysis = analyst && path === '/analysis'
   const chatUser = session?.user_id === 'assistant'
-  const chat = chatUser && path === '/assistant'
+  const chat = (analyst || chatUser) && path === '/assistant'
   const reader = session?.user_id === 'reader'
   const documents = reader && path === '/documents'
   const management =
@@ -423,7 +424,13 @@ function Live() {
       </aside>
       <main>
         <div className="inner">
-          {analysis ? (
+          {analyst && chat ? (
+            <LogAssistant
+              token={key}
+              csrf={session.csrf_token}
+              expire={() => logout(true)}
+            />
+          ) : analysis ? (
             <Analysis
               token={key}
               csrf={session.csrf_token}
