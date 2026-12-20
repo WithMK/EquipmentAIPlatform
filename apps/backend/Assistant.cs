@@ -83,9 +83,11 @@ static class Assistant
         }
     }
 
-    public static Func<string, Task<object>> Map(RouteGroupBuilder api, Policy policy, Settings settings, IConfiguration section)
+    public static Func<string, string, string, Task<object>> Map(RouteGroupBuilder api, Policy policy, Settings settings, IConfiguration section)
     {
         var url = new Uri(settings.Targets.Single(t => t.Id == "hermes").Endpoint, "/v1/chat/completions");
+        var rag = settings.Targets.Single(t => t.Id == "rag").Endpoint;
+        var scope = new RagScope(section);
         var model = section["AssistantModel"]?.Trim();
         if (string.IsNullOrEmpty(model)) model = "ao/equipment/" + (section["WorkspaceId"] ?? "local");
         var secret = Environment.GetEnvironmentVariable("AO_API_KEY");
@@ -95,18 +97,32 @@ static class Assistant
         { Timeout = Timeout.InfiniteTimeSpan, MaxResponseContentBufferSize = 512 * 1024 };
         var gate = new SemaphoreSlim(1);
         bool Authorized(HttpContext ctx) => (string?)ctx.Items["role"] == Policy.Assistant;
-        string Owner(HttpContext ctx) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new[]{
-            ctx.Request.Headers.Authorization.ToString(),url.AbsoluteUri,model,section["ContextOrigin"],section["ContextModel"]
-        })));
+        string Owner(HttpContext ctx) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
+            new[] { ctx.Request.Headers.Authorization.ToString(), url.AbsoluteUri, model, section["ContextOrigin"], section["ContextModel"] }
+            .Concat(scope.Enabled ? [rag.AbsoluteUri, scope.Equipment, scope.Project, scope.Build, scope.Generation, scope.Repository] : []))));
         static IResult Fail(int status, string code) => Results.Json(new { code }, statusCode: status);
         var chats = api.MapGroup("/assistant/chats");
-        chats.MapGet("", (HttpContext ctx) => Authorized(ctx) ? Results.Ok(history.Value.List(Owner(ctx))) : Fail(403, "FORBIDDEN"));
-        chats.MapGet("/{id}", (HttpContext ctx, string id) =>
+        async Task<bool> ScopeApproved(HttpContext ctx)
+        {
+            if (!scope.Enabled) return true;
+            using var cancel = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted);
+            cancel.CancelAfter(TimeSpan.FromSeconds(5));
+            try { return await scope.VerifyHermes(http, rag, cancel.Token); }
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or InvalidOperationException)
+            {
+                return false;
+            }
+        }
+        async Task<IResult> ReadHistory(HttpContext ctx, string? id)
         {
             if (!Authorized(ctx)) return Fail(403, "FORBIDDEN");
+            if (!await ScopeApproved(ctx)) return Fail(502, "SCOPE_MISMATCH");
+            if (id == null) return Results.Ok(history.Value.List(Owner(ctx)));
             var chat = history.Value.Get(Owner(ctx), id);
             return chat == null ? Fail(404, "NOT_FOUND") : Results.Ok(chat);
-        });
+        }
+        chats.MapGet("", (Func<HttpContext, Task<IResult>>)(ctx => ReadHistory(ctx, null)));
+        chats.MapGet("/{id}", (HttpContext ctx, string id) => ReadHistory(ctx, id));
 
         async Task<IResult> Change(HttpContext ctx, string id, bool delete)
         {
@@ -123,6 +139,7 @@ static class Assistant
             if (!gate.Wait(0)) return Fail(409, "BUSY");
             try
             {
+                if (!delete && !await ScopeApproved(ctx)) return Fail(502, "SCOPE_MISMATCH");
                 var owner = Owner(ctx);
                 var chat = history.Value.Get(owner, id);
                 if (chat == null && (delete || input.Version != 0)) return Fail(404, "NOT_FOUND");
@@ -152,15 +169,17 @@ static class Assistant
         chats.MapPost("/{id}/turns", (HttpContext ctx, string id) => Change(ctx, id, false));
         chats.MapPost("/{id}/delete", (HttpContext ctx, string id) => Change(ctx, id, true));
         // Analysis sends only a server-validated alarm code, never a user prompt or raw log.
-        return async code =>
+        return async (code, machine, deployment) =>
         {
+            if (scope.Machine == "" || scope.Machine != machine || scope.Build == "" || scope.Build != deployment)
+                return new { status = "SCOPE_MISMATCH" };
             if (!Configured()) return new { status = "SETUP" };
             if (!await gate.WaitAsync(0)) return new { status = "BUSY" };
             try
             {
-                var question = $"설비 알람 {code} 관련 코드와 점검 문서를 검색해 근거를 인용하세요. 로그 원인을 단정하거나 설비 조작을 지시하지 마세요.";
+                var question = $"설비 알람 {code} 관련 코드와 점검 문서에서 원문 한 줄 전체를 그대로 발췌하고 공백 뒤에 출처 하나를 붙이세요. 각 줄에 같은 형식을 쓰세요. 제목, 설명, 조작 지시를 추가하지 마세요.";
                 var (bytes, _) = Prompt(new Chat("", []), model, question);
-                var reply = await Send(bytes, new Turn(question, DateTime.UtcNow, "sending"));
+                var reply = await Send(bytes, new Turn(question, DateTime.UtcNow, "sending"), extract: true);
                 if (reply.Status != "ok" || reply.Evidence is not { Length: > 0 }) return new { status = reply.Status == "ok" ? "empty" : reply.Status };
                 return new { reply.Status, reply.Answer, reply.Evidence, reply.TaskId };
             }
@@ -169,11 +188,13 @@ static class Assistant
 
         bool Configured() => !(secret == null || secret.Length < 16 || secret.Any(c => c < '!' || c > '~') || timeout is < 1 or > 600 ||
                     !Regex.IsMatch(model, @"\Aao/(equipment|document)/[\w-]+(/project/[\w-]+)?\z"));
-        async Task<Turn> Send(byte[] bytes, Turn turn)
+        async Task<Turn> Send(byte[] bytes, Turn turn, bool extract = false)
         {
             using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(timeout));
             try
             {
+                if (extract && !await scope.VerifyHermes(http, rag, limit.Token))
+                    return turn with { Status = "SCOPE_MISMATCH" };
                 using var message = new HttpRequestMessage(HttpMethod.Post, url) { Content = new ByteArrayContent(bytes) };
                 message.Content.Headers.ContentType = new("application/json");
                 message.Headers.Add("Authorization", "Bearer " + secret);
@@ -205,7 +226,13 @@ static class Assistant
                 {
                     using var doc = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(limit.Token),
                         new JsonDocumentOptions { AllowDuplicateProperties = false });
-                    turn = Parse(doc.RootElement, turn, model);
+                    var parsed = Parse(doc.RootElement, turn, model);
+                    if (scope.Enabled && (parsed.Status == "empty" || parsed.Evidence is not { Length: > 0 }))
+                        return turn with { Status = "empty" };
+                    if (extract && parsed.Status == "ok" &&
+                        !await scope.VerifyExtract(http, rag, turn.Question, doc.RootElement, parsed.Answer!, limit.Token))
+                        return turn with { Status = "UNVERIFIED" };
+                    turn = parsed;
                 }
             }
             catch (OperationCanceledException) { turn = turn with { Status = "TIMEOUT" }; }
@@ -265,11 +292,14 @@ static class Assistant
             var type = Read(e, "source_type");
             var label = Read(e, "summary").Split(" | ")[0];
             if (type is not ("code" or "document") || evidence.Count >= 64) throw new JsonException();
-            evidence.Add(new(Read(e, "source_id"), type, label));
+            var id = Read(e, "source_id");
+            if (!Regex.IsMatch(id, @"\A[SCD][1-9][0-9]*\z") || evidence.Any(item => item.Id == id)) throw new JsonException();
+            evidence.Add(new(id, type, label));
         }
         var finish = Read(ao, "finish_reason");
         var cited = Regex.Matches(answer, @"\[([^\[\]\n]+)\]").Select(m => m.Groups[1].Value).ToArray();
-        if (finish is not ("stop" or "" or "no_evidence") || (evidence.Count > 0 && cited.Length == 0) ||
+        if (Regex.IsMatch(Regex.Replace(answer, @"\[[SCD][1-9][0-9]*\]", ""), @"\[\s*[a-zA-Z]\s*\d") ||
+            finish is not ("stop" or "" or "no_evidence") || (evidence.Count > 0 && cited.Length == 0) ||
             cited.Any(id => !evidence.Any(e => e.Id == id))) throw new JsonException();
         return turn with { Status = finish == "no_evidence" ? "empty" : "ok", Answer = answer, TaskId = task, Evidence = evidence.ToArray() };
     }

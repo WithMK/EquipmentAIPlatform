@@ -75,6 +75,7 @@ sealed record Managed(string Id, string Python, string DirectoryPath, int Port, 
             info.Environment.Remove("AO_API_KEY");
             info.Environment.Remove("CONTEXT_MANAGER_API_KEY");
         }
+        else info.Environment.Remove("EQUIPMENT_RAG_PORTAL_KEY");
         info.Environment["PLATFORM_CONTEXT_MODEL"] = ContextModel;
         info.Environment["PLATFORM_INSTANCE"] = instance;
         foreach (var value in new[]{"-I",Path.Combine(AppContext.BaseDirectory,"Recovery","host.py"),Id,

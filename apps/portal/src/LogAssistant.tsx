@@ -262,7 +262,8 @@ function Response({ turn }: { turn: Turn }) {
             <h3>Hermes · 관련 코드와 문서</h3>
             {advice.status === 'ok' ? (
               <>
-                <div>{advice.answer}</div>
+                <small>원문 발췌 · 실제 알람 원인과 조치 여부는 별도로 확인하세요.</small>
+                <div style={{ whiteSpace: 'pre-wrap' }}>{advice.answer}</div>
                 {advice.evidence.map((e) => (
                   <p key={e.id}>
                     [{e.id}] {e.label}
@@ -274,7 +275,11 @@ function Response({ turn }: { turn: Turn }) {
               <p>
                 {advice.status === 'NEED_CODE'
                   ? '실제 발생한 알람 코드를 지정하세요.'
-                  : '인용 가능한 답변을 받지 못했습니다. (' +
+                  : advice.status === 'SCOPE_MISMATCH'
+                    ? '설비와 배포 버전의 승인 범위를 확인할 수 없어 근거 조회를 보류했습니다.'
+                    : advice.status === 'UNVERIFIED'
+                      ? '인용한 원문과 답변이 일치하지 않아 표시하지 않았습니다.'
+                      : '인용 가능한 답변을 받지 못했습니다. (' +
                     advice.status +
                     ')'}
               </p>

@@ -23,6 +23,7 @@ type Source = {
   text: string
 }
 type Result = {
+  hold_reason?: string
   state: 'results' | 'empty' | 'answered' | 'unverified' | 'incomplete'
   answer: string | null
   citations: string[]
@@ -35,7 +36,16 @@ const warnings = {
   incomplete:
     '답변이 길이 제한으로 중단되었습니다. 원문을 확인하거나 질문 범위를 좁혀 주세요.',
 }
+const holds: Record<string, string> = {
+  insufficient_evidence: '질문과 일치하는 근거가 부족합니다. 설비나 알람 코드를 확인하세요.',
+  revision_conflict: '적용 가능한 개정본을 확정할 수 없어 답변을 보류했습니다.',
+  conflicting_values: '자료 간 기준값이 달라 답변을 보류했습니다.',
+  unsupported_claim: '알람 코드, 수치 또는 조건이 원문과 일치하지 않아 답변을 숨겼습니다.',
+  llm_unavailable: '답변 모델에 연결할 수 없습니다. 아래 원문을 확인하세요.',
+  incomplete: '답변 생성이 정상적으로 끝나지 않았습니다. 원문을 확인하세요.',
+}
 const errors: Record<string, string> = {
+  RAG_SCOPE: '승인된 설비·프로젝트·배포 버전 또는 읽기 권한을 확인하세요.',
   RAG_BUSY: '다른 문서 요청을 처리하고 있습니다. 잠시 후 다시 시도하세요.',
   RAG_TIMEOUT:
     '응답 시간이 초과됐습니다. 검색만 실행하거나 질문 범위를 좁혀 주세요.',
@@ -254,7 +264,7 @@ export function Documents({
       )}
       {result?.state === 'empty' && (
         <div className="panel empty" role="status">
-          검색된 문서가 없습니다. 검색어나 유닛·문서 유형을 변경하세요.
+          {holds[result.hold_reason ?? ''] ?? '검색된 문서가 없습니다. 검색어나 유닛·문서 유형을 변경하세요.'}
         </div>
       )}
       {result && sources.length > 0 && (
@@ -295,7 +305,7 @@ export function Documents({
             {(result.state === 'unverified' ||
               result.state === 'incomplete') && (
               <div className="warning" role="alert">
-                {warnings[result.state]}
+                {holds[result.hold_reason ?? ''] ?? warnings[result.state]}
               </div>
             )}
             {sources.map((s) => (

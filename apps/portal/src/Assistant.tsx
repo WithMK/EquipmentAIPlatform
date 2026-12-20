@@ -22,6 +22,7 @@ type Turn = {
 }
 type Chat = { id: string; version: number; turns: Turn[] }
 const errors: Record<string, string> = {
+  empty: '질문을 뒷받침하는 승인된 근거를 찾지 못했습니다.',
   SETUP: 'Hermes의 AO_API_KEY와 AssistantModel 설정을 확인하세요.',
   INTERRUPTED:
     '플랫폼이 중단되었습니다. 다시 질문하기 전에 Hermes 작업 기록을 확인하세요.',
@@ -32,6 +33,7 @@ const errors: Record<string, string> = {
   UPSTREAM:
     'Hermes에서 처리하지 못했습니다. ContextManager와 지식 검색 상태를 확인하세요.',
   QUEUE_FULL: 'Hermes 대기열이 가득 찼습니다.',
+  SCOPE_MISMATCH: '승인된 설비와 자료 범위를 확인할 수 없어 요청을 보류했습니다.',
   UNAVAILABLE: 'Hermes에 연결하지 못했습니다. 서비스 현황을 확인하세요.',
   INVALID_RESPONSE: 'Hermes 응답 형식을 확인하세요.',
 }

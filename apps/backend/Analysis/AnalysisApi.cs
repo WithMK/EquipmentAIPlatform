@@ -3,7 +3,7 @@ namespace HubAnalysis;
 
 static class AnalysisApi
 {
-    public static void Map(RouteGroupBuilder api, Policy policy, IConfiguration settings, Func<string, Task<object>> review)
+    public static void Map(RouteGroupBuilder api, Policy policy, IConfiguration settings, Func<string, string, string, Task<object>> review)
     {
         var gate = new SemaphoreSlim(1);
         var enabled = settings.GetValue("AnalysisHermes", false);
@@ -36,7 +36,7 @@ static class AnalysisApi
                     var pending = progress != null && (!progress.Available || progress.Items.Any(x => x.Machine == input.Machine && x.State != "OK"));
                     gate.Release(); held = false;
                     object? advice = null;
-                    if (input.Review) advice = !enabled ? new { status = "DISABLED" } : response.ReviewCode == null ? new { status = "NEED_CODE" } : await review(response.ReviewCode);
+                    if (input.Review) advice = !enabled ? new { status = "DISABLED" } : response.ReviewCode == null ? new { status = "NEED_CODE" } : await review(response.ReviewCode, input.Machine, response.Deployment);
                     if (policy.Identify(req.Headers.Authorization.ToString()) != Policy.Analyst) return Fail(401, "LOGIN_REQUIRED");
                     return Results.Ok(new { response.Result, advice, pending });
                 }
