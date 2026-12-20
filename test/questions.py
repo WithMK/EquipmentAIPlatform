@@ -42,6 +42,9 @@ def run(root, hermes):
     proxy = ThreadingHTTPServer(('127.0.0.1', 0), Proxy)
     proxy.prompts, proxy.queries, proxy.fail, proxy.token = [], [], False, secrets.token_hex(24)
     threading.Thread(target=proxy.serve_forever, daemon=True).start()
+    proxy.rag_key = secrets.token_hex(24)
+    proxy.scope = dict(equipment='demo', project='training', repository='src',
+                       generation='a'*32, software_build='DEMO-3.1')
     target = 'http://127.0.0.1:'+str(proxy.server_port)
     secret = secrets.token_hex(24)
     folder = root/'exports'
@@ -53,6 +56,10 @@ def run(root, hermes):
     env = dict(Platform__Port=api.split(':')[-1], Platform__DataDir=str(root/'state'),
                Platform__HubMachines__0=machine, Platform__HubRoot=str(folder),
                Platform__RagOrigin=target, Platform__HermesOrigin=ao, AO_API_KEY=secret,
+               Platform__AnalysisMachine=machine, Platform__DocumentEquipment='demo',
+               Platform__DocumentBuild='DEMO-3.1', Platform__DocumentGeneration='a'*32,
+               Platform__DocumentProject='training', Platform__DocumentRepository='src',
+               EQUIPMENT_RAG_API_KEY=proxy.rag_key,
                Platform__WorkspaceId='demo', Platform__AnalysisHermes='true')
     exe = ['dotnet', str(DLL)]
     def issue(role):
@@ -83,7 +90,8 @@ def run(root, hermes):
             '--workspace-root', str(workspace), '--state-db', str(root/'ao.db'),
             '--equipment-rag-base-url', target, '--context-manager-base-url', target,
             '--context-model', 'local-chat', '--port', ao.split(':')[-1]]
-    with child(args, hermes, PYTHONPATH=str(hermes/'src'), AO_API_KEY=secret, CONTEXT_MANAGER_API_KEY=proxy.token):
+    with child(args, hermes, PYTHONPATH=str(hermes/'src'), AO_API_KEY=secret, EQUIPMENT_RAG_API_KEY=proxy.rag_key,
+               CONTEXT_MANAGER_API_KEY=proxy.token):
         wait_for(lambda: http.open(ao+'/health').status == 200)
         with child(exe, root, **env):
             wait_for(request)
@@ -111,10 +119,21 @@ def run(root, hermes):
             assert not proxy.prompts
             assert request('E-999 알람',review=True)['advice']['status']=='NEED_CODE'
             assert not proxy.prompts
+            for field in proxy.scope:
+                saved = proxy.scope[field]
+                proxy.scope[field] = 'other'
+                held = request('E-024 알람',review=True)
+                assert held['result']['total'] == 3 and held['advice']['status'] == 'SCOPE_MISMATCH'
+                assert not proxy.prompts and not proxy.queries
+                proxy.scope[field] = saved
             result = request('E-024 발생 직전 로그와 관련 코드 알려줘',review=True)
             assert result['result']['total']==3 and result['result']['focus']['line']==20
             assert result['advice']['status']=='ok' and result['advice']['evidence'][0]['id']=='S1'
             assert all(x not in str(proxy.prompts)+str(proxy.queries) for x in [machine,'LOT-A','정렬 시간 초과','직전 로그'])
+            proxy.wrong_text = True
+            held = request('E-024 알람', review=True)
+            assert held['result']['total'] == 3 and held['advice'] == {'status': 'UNVERIFIED'}, held['advice']
+            proxy.wrong_text = False
             proxy.fail = True
             broken = request('E-024 알람',review=True)
             assert broken['result']['total']==3 and broken['advice']['status']!='ok'

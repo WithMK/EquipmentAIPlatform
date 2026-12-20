@@ -4,7 +4,7 @@ namespace HubAnalysis;
 
 sealed record Ask(string Machine, string Question, Plan? Previous = null, bool Review = false);
 sealed record Plan(string Machine, DateOnly From, DateOnly To, string Kind, string? Pc, string? ExcludeLot, string? Code, string? Operation, string? Leading = null);
-sealed record Answer(object Result, string? ReviewCode);
+sealed record Answer(object Result, string? ReviewCode, string Deployment);
 
 static class Questions
 {
@@ -230,6 +230,6 @@ static class Questions
             snapshot = basis?.Id,
             source = basis?.Info.Files.Single(f => f.FileId == focus!.FileId),
             references = basis?.Info.References.Where(r => focus!.Alarm && r.Alarm == focus.Operation && r.Deployment == m.Deployment && !string.IsNullOrWhiteSpace(m.Deployment)).Take(5) ?? []
-        }, reviewCode);
+        }, reviewCode, m.Deployment);
     }
 }

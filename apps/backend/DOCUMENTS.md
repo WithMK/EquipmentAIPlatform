@@ -68,3 +68,27 @@ python -m app.document_search "Loader" --config config/config.local.yaml
 질문 최대 1200자, top_k 1~10, 필터 각 80자, 생성 최대 1024 토큰, 응답 최대 1 MiB다. 제한 시간은 1~300초다. 응답 state는 results, answered, empty, unverified, incomplete 중 하나다. 오류 발생 시 다른 데이터나 가짜 답변으로 대체하지 않는다.
 
 Live와 .NET Release 빌드 후 저장소에서 `python test/documents.py ../EquipmentRAG`를 실행한다. Python Playwright와 Chromium이 설치된 경우 --ui를 추가한다. CHROMIUM_PATH로 브라우저를 지정할 수 있다. 시험은 임시 SQLite FTS5, 합성 문서, 실제 EquipmentRAG HTTP 서버와 RagService, 고정 llama.cpp 전송 응답을 사용한다. 벡터 검색과 실제 LLM 추론은 현장 색인 및 모델로 별도 확인한다.
+
+## R2 보호 모드
+
+[EquipmentRAG R2 설정](https://github.com/WithMK/EquipmentRAG/blob/eb717459e042b886bd6789902134870234159028/docs/READ_ACCESS.md)에 따라 검증한 세대를 발행하고 키를 주입한다. 위의 기본 색인 절차는 기존 루프백용이다. R2에서는 발행본에 직접 색인하지 않는다.
+
+Platform 설정 예시다. 실제 승인된 값으로 바꾸고 재시작한다.
+
+```json
+{
+  "DocumentEquipment": "lab",
+  "DocumentProject": "lab",
+  "DocumentBuild": "DEMO-3.1",
+  "DocumentGeneration": "0123456789abcdef0123456789abcdef",
+  "DocumentRepository": "code",
+  "AnalysisMachine": "TRIM_DEMO_001",
+  "AnalysisHermes": false
+}
+```
+
+- 문서 전용은 처음 네 설정과 플랫폼·RAG 서버의 EQUIPMENT_RAG_PORTAL_KEY가 필요하다. 검색만 허용하려면 RAG grant의 allow_answer를 false로 둔다. 서비스 읽기 키는 브라우저 로그인 키와 구분한다.
+- DocumentProject만 설정한 기존 단독 포털은 기존 동작을 유지한다. 나머지 새 범위 설정이나 포털 전용 키를 하나라도 지정하면 보호 모드로 전환한다. 필수 설정 누락, 401·403 또는 배포 범위 불일치 시 RAG_SCOPE로 차단한다. 보호된 문서는 설비, 프로젝트, 문서 ID, 개정, 최신과 활성 상태를 확인한다. 모델 장애나 수치 불일치 시 hold_reason에 따른 안내와 허용된 원문만 표시한다.
+- 보호 모드에서 [일반 대화](ASSISTANT.md)도 사용하려면 DocumentRepository와 별도 EQUIPMENT_RAG_API_KEY를 설정한다. 포털과 Hermes는 같은 RAG 주소와 검색 키를 사용해야 한다. RAG 서버에도 같은 값을 등록한다. 외부 Hermes의 실제 실행 설정은 포털이 제어하지 못하므로 전용 인스턴스로 분리한다.
+- 일반 대화의 목록·이력 조회와 질문 전에 포털이 /v1/scope를 확인한다. 주소, 설비·프로젝트·저장소·빌드·세대가 달라지면 대화가 분리된다. 이전 이력은 자동 삭제되지 않는다. DB와 백업도 같은 접근 권한으로 보호한다. 일반 대화에서는 Hermes가 생성한 답변의 출처 번호와 종료 상태를 확인한다. [알람 분석](QUESTIONS.md)에서는 추가로 원문 일치를 강제한다.
+- Release 빌드 후 `python test/documents.py ../EquipmentRAG --scoped --ui`와 `python test/assistant.py ../Hermes_equip --scoped`로 보호 경로를 확인한다. 첫 시험은 임시 FTS와 고정 모델 응답을 사용한다. 두 번째 시험은 실제 Hermes와 모의 RAG 서버에서 승인 취소 후 이력 접근과 전송을 차단하는지 확인한다.

@@ -20,10 +20,20 @@ class Proxy(BaseHTTPRequestHandler):
 
     def do_POST(self):
         payload = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
-        if self.path == '/v1/retrieve':
+        if self.path == '/v1/scope':
+            assert not payload and self.headers.get('Authorization') == 'Bearer '+self.server.rag_key
+            body = dict(scope=self.server.scope)
+        elif self.path == '/v1/retrieve':
+            if hasattr(self.server, 'rag_key'):
+                assert self.headers.get('Authorization') == 'Bearer '+self.server.rag_key
             self.server.queries.append(payload['query'])
             body = dict(sources=[dict(source_id='S1', source_type='document', record_id='doc1',
                                       file_name='Loader 점검표.pdf', text='E-024 진공 센서 점검 이력')])
+            if hasattr(self.server, 'scope'):
+                body.update(query=payload['query'], scope=self.server.scope)
+                body['sources'][0].update(equipment='demo', project='training', revision='V1',
+                    document_status='active', is_latest=True,
+                    text='E-024 진공 센서 점검 이력\n진공 센서 점검 이력을 확인하세요.')
         else:
             assert self.path == '/v1/chat/completions'
             assert self.headers.get('Authorization') == 'Bearer '+self.server.token
@@ -39,6 +49,8 @@ class Proxy(BaseHTTPRequestHandler):
                           else '앞서 말씀하신 E-024 관련 기록은 진공 센서 점검 이력입니다. [S1]')
             else:
                 answer = '안녕하세요.'
+            if getattr(self.server, 'wrong_text', False):
+                answer = '관련 없는 값은 900ms입니다. [S1]'
             body = dict(choices=[dict(message=dict(content=answer), finish_reason='stop')])
         out = json.dumps(body).encode()
         self.send_response(200)
@@ -59,6 +71,14 @@ def run(root, hermes, browser=None):
     env = dict(Platform__Port=origin.split(':')[-1], Platform__DataDir=str(root),
                Platform__RagOrigin=target, Platform__HermesOrigin=ao, AO_API_KEY=token,
                Platform__WorkspaceId='demo', Platform__RecoveryDriver='lab')
+    scoped = '--scoped' in sys.argv
+    if scoped:
+        proxy.rag_key = secrets.token_hex(24)
+        proxy.scope = dict(equipment='demo', project='training', repository='src',
+                           generation='a'*32, software_build='DEMO-3.1')
+        env.update(Platform__DocumentEquipment='demo', Platform__DocumentProject='training',
+                   Platform__DocumentBuild='DEMO-3.1', Platform__DocumentGeneration='a'*32,
+                   Platform__DocumentRepository='src', EQUIPMENT_RAG_API_KEY=proxy.rag_key)
     exe = ['dotnet', str(DLL)]
     def issue():
         return subprocess.check_output(exe+['--issue', 'assistant'], cwd=root,
@@ -91,6 +111,7 @@ def run(root, hermes, browser=None):
                 'demo', str(root/'ao.db'), target]
     try:
         with child(args, hermes, PLATFORM_INSTANCE=uuid.uuid4().hex, PLATFORM_CONTEXT_MODEL='local-chat', PYTHONPATH=str(hermes/'src'), AO_API_KEY=token,
+                   EQUIPMENT_RAG_API_KEY=env.get('EQUIPMENT_RAG_API_KEY', ''),
                    CONTEXT_MANAGER_API_KEY=proxy.token):
             wait_for(lambda: http.open(ao+'/health').status == 200)
             with child(exe, root, **env):
@@ -111,6 +132,13 @@ def run(root, hermes, browser=None):
             with child(exe, root, **env):
                 wait_for(lambda: call('session')['user_id']=='assistant')
                 csrf = call('session')['csrf_token']
+                if scoped:
+                    proxy.scope['generation'] = 'b'*32
+                    assert call(status=502)['code'] == 'SCOPE_MISMATCH'
+                    assert call(sid, status=502)['code'] == 'SCOPE_MISMATCH'
+                    call(sid+'/turns', dict(version=1, question='blocked'), status=502)
+                    assert len(proxy.prompts) == 1
+                    proxy.scope['generation'] = 'a'*32
                 assert call(sid)['turns'][0]==result
                 follow = dict(version=1, question='앞서 말한 기록을 다시 알려주세요.')
                 turn = call(sid+'/turns', follow)['turns'][-1]
@@ -119,6 +147,9 @@ def run(root, hermes, browser=None):
                 assert first['question'] in prompt and result['answer'] in prompt
                 assert 'E-024' in proxy.queries[-1] and 'A/O Task:' not in prompt
                 assert proxy.prompts[0]['session_id'] != proxy.prompts[1]['session_id']
+                if scoped:
+                    print('PASS scoped history, revoked grants and restored follow-up')
+                    return
                 second = '/'+uuid.uuid4().hex
                 call(second+'/turns', dict(version=0,question='안녕하세요'))
                 assert 'E-024' not in proxy.prompts[-1]['messages'][-1]['content']

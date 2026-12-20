@@ -1,6 +1,7 @@
 """Run with the original EquipmentRAG checkout. Only temporary FTS data, no production model."""
 import json
 import os
+import secrets
 import subprocess
 import sys
 import tempfile
@@ -43,7 +44,10 @@ class Completion:
 def run(root, browser=None):
     config = load_config(str(rag/'config/config.yaml'))
     config = replace(config, search=replace(config.search, mode='hybrid', lexical_backend='sqlite_fts5'))
-    store = SQLiteFtsStore(root/'fts.db')
+    scoped = '--scoped' in sys.argv
+    folder = root/('a'*32) if scoped else root
+    folder.mkdir(exist_ok=True)
+    store = SQLiteFtsStore(folder/'lexical.db')
     store.open()
     for i, name in enumerate(['알람 이력 관리.pdf', '정기 점검표.xlsx', '이전판.pdf', '범위외.pdf', '폐기.pdf']):
         meta = DocumentChunkMetadata(document_id=f'doc-{i}', source_path='/private/'+name,
@@ -57,6 +61,18 @@ def run(root, browser=None):
         text = '진공 알람 발생 시각과 유닛 번호를 기록한다.' if i != 1 else '알람 코드 | 조치 내역 | 담당자'
         store.upsert([VectorRecord(str(i), text, [1.0], meta)])
     model = Completion()
+    if scoped:
+        from app.config import ReadGrant
+        # Isolated FTS fixture. The EquipmentRAG suite tests generation publication.
+        os.environ['EQUIPMENT_RAG_PORTAL_KEY'] = secrets.token_hex(24)
+        grant = ReadGrant('EQUIPMENT_RAG_PORTAL_KEY', config.equipment.name, 'TEST', 'a'*32,
+                          project='demo', allow_answer=True)
+        (folder/'chroma').mkdir()
+        (folder/'chroma/chroma.sqlite3').touch()
+        config = replace(config, read_access=(grant,), generation_id=grant.generation,
+                         generation_root=root, generation_sources=('document',),
+                         search=replace(config.search, lexical_path=folder/'lexical.db'),
+                         chromadb=replace(config.chromadb, path=folder/'chroma'))
 
     def factory(cfg, source_type):
         assert source_type == 'document'
@@ -69,6 +85,9 @@ def run(root, browser=None):
     env = dict(Platform__Port=origin.split(':')[-1], Platform__DataDir=str(root),
                Platform__RagOrigin=f'http://127.0.0.1:{server.server_port}', Platform__HermesOrigin=hermes,
                Platform__RecoveryDriver='lab', Platform__DocumentProject='demo')
+    if scoped:
+        env.update(Platform__DocumentEquipment=grant.equipment, Platform__DocumentBuild=grant.software_build,
+                   Platform__DocumentGeneration=grant.generation)
     exe = ['dotnet', str(DLL)]
     reader = subprocess.check_output(exe+['--issue', 'reader'], cwd=root, text=True,
                                      env={**os.environ, **env}).strip()
@@ -114,6 +133,11 @@ def run(root, browser=None):
         for model.answer in ('no references', '[S1] [S99]', '[D1]', '[S1] [S1, S99]'):
             result = api(answer, data)
             assert result['state'] == 'unverified' and result['answer'] is None
+        if scoped:
+            model.answer = '900ms [S1]'
+            held = api(answer, data)
+            assert not held['answer'] and held['hold_reason'] == 'unsupported_claim'
+            assert len(held['sources']) == 2
         model.answer, model.finish = 'cut [S1]', 'length'
         assert api(answer, data)['state'] == 'incomplete'
         server.shutdown()

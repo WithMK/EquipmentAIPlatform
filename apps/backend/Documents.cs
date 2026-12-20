@@ -17,7 +17,7 @@ static class Documents
     public static void Map(RouteGroupBuilder api, Policy policy, Settings settings, IConfiguration section)
     {
         var endpoint = settings.Targets.Single(t => t.Id == "rag").Endpoint;
-        var project = section["DocumentProject"]?.Trim();
+        var scope = new RagScope(section);
         var timeout = section.GetValue("DocumentTimeoutSeconds", 150);
         if (timeout is < 1 or > 300) throw new InvalidOperationException("Invalid document timeout");
         // Separate limits from the short 16 KiB GET /health probes.
@@ -49,7 +49,9 @@ static class Documents
             try
             {
                 var document = new Dictionary<string, object> { { "document_status", "active" }, { "is_latest", true } };
-                if (!string.IsNullOrWhiteSpace(project)) document["project"] = project;
+                if (scope.Enabled && !scope.CanRead) return Fail(502, "RAG_SCOPE");
+                if (scope.Project != "") document["project"] = scope.Project;
+                if (scope.Enabled) document["equipment"] = scope.Equipment;
                 if (!string.IsNullOrWhiteSpace(q.Unit)) document["unit"] = q.Unit.Trim();
                 if (!string.IsNullOrWhiteSpace(q.DocumentType)) document["document_type"] = q.DocumentType.Trim();
                 var text = q.QueryText.Trim();
@@ -66,12 +68,16 @@ static class Documents
                 // EquipmentRAG requires Content-Length and rejects chunked JSON requests.
                 using var payload = new ByteArrayContent(JsonSerializer.SerializeToUtf8Bytes(body));
                 payload.Headers.ContentType = new("application/json");
-                using var response = await http.PostAsync(url, payload, timer.Token);
+                using var message = new HttpRequestMessage(HttpMethod.Post, url) { Content = payload };
+                if (scope.Enabled) message.Headers.Authorization = new("Bearer", scope.PortalKey);
+                using var response = await http.SendAsync(message, timer.Token);
+                if ((int)response.StatusCode is 401 or 403) return Fail(502, "RAG_SCOPE");
                 if (!response.IsSuccessStatusCode) return Fail(502, "RAG_ERROR");
                 using var json = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(timer.Token),
                     new JsonDocumentOptions { AllowDuplicateProperties = false });
                 if (policy.Identify(req.Headers.Authorization.ToString()) != Policy.Reader) return Fail(401, "LOGIN_REQUIRED");
-                return Results.Ok(Parse(json.RootElement, answering, text, q.TopK));
+                if (scope.Enabled && !scope.Matches(json.RootElement)) return Fail(502, "RAG_SCOPE");
+                return Results.Ok(Parse(json.RootElement, answering, text, q.TopK, scope));
             }
             catch (OperationCanceledException) { return Fail(504, "RAG_TIMEOUT"); }
             catch (HttpRequestException) { return Fail(502, "RAG_UNAVAILABLE"); }
@@ -85,7 +91,7 @@ static class Documents
         api.MapPost("/documents/answer", (Func<HttpContext, Task<IResult>>)(ctx => Run(ctx, true)));
     }
 
-    static object Parse(JsonElement root, bool answering, string query, int limit)
+    static object Parse(JsonElement root, bool answering, string query, int limit, RagScope scope)
     {
         static string Field(JsonElement node, string key, int max = 500)
         {
@@ -105,6 +111,9 @@ static class Documents
             if (sources.Count >= limit || Field(s, "source_type") != "document" || Field(s, "document_status") != "active"
                 || !Regex.IsMatch(id, @"\AS[1-9][0-9]*\z") || !ids.Add(id) || file.Length == 0 ||
                 file.Contains('/') || file.Contains('\\') || excerpt.Length == 0) throw new JsonException();
+            if (scope.Enabled && (Field(s, "equipment") != scope.Equipment || Field(s, "project") != scope.Project ||
+                Field(s, "document_id") == "" || Field(s, "revision") == "" || !s.GetProperty("is_latest").GetBoolean()))
+                throw new JsonException();
             sources.Add(new(id, file, Field(s, "revision"), Field(s, "document_type"), Field(s, "section"),
                 Field(s, "subsection"), Number(s, "page"), Number(s, "slide"), Field(s, "sheet"), Field(s, "cell_range"), excerpt));
         }
@@ -119,6 +128,9 @@ static class Documents
         return new
         {
             state,
+            hold_reason = answering && finish is ("insufficient_evidence" or "revision_conflict" or "conflicting_values" or
+                "missing_citation" or "invalid_citation" or "unsupported_claim" or "llm_unavailable" or "incomplete" or "length")
+                ? finish : null,
             sources,
             answer = state == "answered" ? answer : null,
             citations = state == "answered" ? references : [],
